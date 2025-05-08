@@ -1,0 +1,39 @@
+version: 1
+backend:
+  phases:
+    build:
+      commands:
+        - echo "No backend build required"
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - npm ci
+    build:
+      commands:
+        - echo "Setting environment variables"
+        - export NEXT_PUBLIC_AMPLIFY_DEPLOYMENT=true
+        - export NEXT_PUBLIC_APP_VERSION=1.0.0
+        - npm run build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - node_modules/**/*
+      - .next/cache/**/*
+
+# Configuración de permisos y roles
+customHeaders:
+  - pattern: '**/*'
+    headers:
+      - key: 'Cache-Control'
+        value: 'public, max-age=0, must-revalidate'
+
+# Configuración para CloudWatch Logs
+environmentVariables:
+  - name: NODE_ENV
+    value: production
+  - name: NEXT_PUBLIC_AMPLIFY_DEPLOYMENT
+    value: true 

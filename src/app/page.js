@@ -13,10 +13,24 @@ import {
   InputAdornment,
   IconButton,
   Button,
-  MenuItem
+  MenuItem,
+  Fade,
+  Snackbar,
+  Alert
 } from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import CloseIcon from '@mui/icons-material/Close';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+import InfoIcon from '@mui/icons-material/Info';
+
+// Array de contraseñas válidas (6 dígitos, más complejas)
+const VALID_PASSWORDS = [
+  'Lc@2t5', '7Kp#9q', 'E3$m5Z', 'Vx8&7J', 'T4!p9D',
+  'Q2w#E4', 'Z7@x9R', 'M3$n8P', 'B5^k2S', 'H7*d3A',
+  'J9!f5N', 'G4@v6Y', 'P2#c7U', 'F6$r3W', 'X5%b8K',
+  'D3&z9L', 'S8*m4C', '2Tr!p5', 'N7@j3V', 'W4#g6Y'
+];
 
 // Crear un tema personalizado con una familia de tipografías consistente
 const theme = createTheme({
@@ -80,7 +94,52 @@ const theme = createTheme({
   },
 });
 
+// Función para enviar logs a CloudWatch cuando está en producción
+const sendLogToCloudWatch = async (eventType, data) => {
+  // Solo enviar logs si estamos en producción (Amplify)
+  const isProduction = process.env.NODE_ENV === 'production';
+  const isAmplify = process.env.NEXT_PUBLIC_AMPLIFY_DEPLOYMENT === 'true';
+
+  if (isProduction && isAmplify) {
+    try {
+      // Preparar los datos del log
+      const logData = {
+        timestamp: new Date().toISOString(),
+        eventType,
+        // Añadir un ID de sesión único para rastrear la sesión completa del usuario
+        sessionId: localStorage.getItem('sessionId') || 'unknown-session',
+        // Añadir datos específicos del evento
+        data,
+        // Información del navegador y dispositivo para debugging
+        userAgent: navigator.userAgent,
+        // Utilizar información de la URL actual
+        path: window.location.pathname
+      };
+
+      // Enviar a CloudWatch a través de un endpoint específico
+      // Este endpoint debe configurarse en Amplify
+      await fetch('/api/log', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(logData),
+      });
+    } catch (error) {
+      // Fallar silenciosamente para no interrumpir la UX
+      console.error('Error enviando logs:', error);
+    }
+  } else {
+    // En desarrollo, solo mostrar en consola
+    console.log(`[LOG ${eventType}]`, data);
+  }
+};
+
 export default function Home() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [cedula, setCedula] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -91,23 +150,121 @@ export default function Home() {
   const [searchCompleted, setSearchCompleted] = useState(false);
   const inputRef = useRef(null);
   const [user, setUser] = useState(null);
-  const [mode, setMode] = useState('search'); // 'search', 'edit', 'create'
+  const [mode, setMode] = useState('search');
   const [editedUser, setEditedUser] = useState(null);
-  const [showPassword, setShowPassword] = useState(false);
   const [hasChangedPassword, setHasChangedPassword] = useState(false);
   const [hasChangedOtherFields, setHasChangedOtherFields] = useState(false);
+  
   // Estado para el toast
   const [toast, setToast] = useState({
     visible: false,
     message: '',
-    type: 'info', // 'info', 'error', 'warning', 'success'
-    details: '', // Para mensajes de error adicionales
+    type: 'info',
+    details: '',
   });
   const toastTimeoutRef = useRef(null);
 
+  // Referencias para el temporizador de inactividad y eventos de actividad
+  const inactivityTimeoutRef = useRef(null);
+  const INACTIVITY_TIMEOUT = 10 * 60 * 1000; // 10 minutos en milisegundos
+
+  // Generar un ID de sesión único al cargar la aplicación
+  useEffect(() => {
+    // Crear un ID de sesión único si no existe
+    if (!localStorage.getItem('sessionId')) {
+      const sessionId = 'session-' + Date.now() + '-' + Math.random().toString(36).substring(2, 10);
+      localStorage.setItem('sessionId', sessionId);
+    }
+  }, []);
+
+  // Función para resetear el temporizador de inactividad
+  const resetInactivityTimer = () => {
+    // Limpiar el temporizador existente
+    if (inactivityTimeoutRef.current) {
+      clearTimeout(inactivityTimeoutRef.current);
+    }
+    
+    // Solo establecer un nuevo temporizador si el usuario está autenticado
+    if (isAuthenticated) {
+      inactivityTimeoutRef.current = setTimeout(() => {
+        showToast('Saliendooo....', 'info');
+        // Enviar log de cierre de sesión por inactividad
+        sendLogToCloudWatch('SESSION_TIMEOUT', { reason: 'inactivity' });
+        // Esperar un momento para que el usuario vea el toast antes de cerrar sesión
+        setTimeout(() => {
+          handleLogout();
+        }, 1500);
+      }, INACTIVITY_TIMEOUT);
+    }
+  };
+
+  // Función para cerrar sesión
+  const handleLogout = () => {
+    // Enviar log de cierre de sesión
+    sendLogToCloudWatch('USER_LOGOUT', { 
+      method: 'manual', 
+      timestamp: new Date().toISOString() 
+    });
+    
+    setIsAuthenticated(false);
+    localStorage.removeItem('isAuthenticated');
+    // Limpiar el temporizador al cerrar sesión
+    if (inactivityTimeoutRef.current) {
+      clearTimeout(inactivityTimeoutRef.current);
+      inactivityTimeoutRef.current = null;
+    }
+  };
+
+  // Comprobar si el usuario estaba autenticado al cargar la página
+  useEffect(() => {
+    const storedAuth = localStorage.getItem('isAuthenticated');
+    if (storedAuth === 'true') {
+      setIsAuthenticated(true);
+      // Registrar inicio de sesión mediante recarga
+      sendLogToCloudWatch('SESSION_RESTORED', { 
+        method: 'pageReload', 
+        timestamp: new Date().toISOString() 
+      });
+    }
+  }, []);
+
+  // Configurar eventos de actividad para resetear el temporizador
+  useEffect(() => {
+    // Lista de eventos de usuario que consideramos como "actividad"
+    const activityEvents = [
+      'mousedown', 'mousemove', 'keypress', 
+      'scroll', 'touchstart', 'click', 'keydown'
+    ];
+    
+    // Manejador de eventos que resetea el temporizador
+    const handleUserActivity = () => {
+      resetInactivityTimer();
+    };
+    
+    // Agregar listeners para todos los eventos de actividad
+    activityEvents.forEach(eventName => {
+      window.addEventListener(eventName, handleUserActivity);
+    });
+    
+    // Iniciar el temporizador
+    resetInactivityTimer();
+    
+    // Limpieza al desmontar
+    return () => {
+      // Eliminar todos los event listeners
+      activityEvents.forEach(eventName => {
+        window.removeEventListener(eventName, handleUserActivity);
+      });
+      
+      // Limpiar el temporizador
+      if (inactivityTimeoutRef.current) {
+        clearTimeout(inactivityTimeoutRef.current);
+      }
+    };
+  }, [isAuthenticated]); // Reconfigurar cuando cambie el estado de autenticación
+
   // Función para mostrar un toast
   const showToast = (message, type = 'info', details = '') => {
-    // Limpiar cualquier timeout existente
     if (toastTimeoutRef.current) {
       clearTimeout(toastTimeoutRef.current);
     }
@@ -119,10 +276,9 @@ export default function Home() {
       details
     });
 
-    // Configurar un timeout para ocultar el toast después de 15 segundos
     toastTimeoutRef.current = setTimeout(() => {
       hideToast();
-    }, 15000);
+    }, 3000); // Reducido a 3 segundos para mejor UX
   };
 
   // Función para ocultar el toast
@@ -134,14 +290,46 @@ export default function Home() {
     }
   };
 
-  // Limpiar el timeout cuando el componente se desmonte
-  useEffect(() => {
-    return () => {
-      if (toastTimeoutRef.current) {
-        clearTimeout(toastTimeoutRef.current);
-      }
-    };
-  }, []);
+  const handlePasswordSubmit = async (e) => {
+    if (e) e.preventDefault();
+    if (isLoading) return;
+    setIsLoading(true);
+    
+    // Enviar log de intento de login
+    sendLogToCloudWatch('LOGIN_ATTEMPT', { 
+      timestamp: new Date().toISOString(),
+      // No enviar la contraseña completa por seguridad
+      passwordLength: password.length
+    });
+    
+    await new Promise(resolve => setTimeout(resolve, 800));
+    if (VALID_PASSWORDS.includes(password)) {
+      // Enviar log de login exitoso
+      sendLogToCloudWatch('LOGIN_SUCCESS', { 
+        timestamp: new Date().toISOString()
+      });
+      
+      showToast('Empecemos...', 'success');
+      // Esperar que se muestre el toast antes de cambiar de página
+      setTimeout(() => {
+        setIsAuthenticated(true);
+        // Guardar el estado de autenticación en localStorage
+        localStorage.setItem('isAuthenticated', 'true');
+        // Iniciar el temporizador de inactividad
+        resetInactivityTimer();
+      }, 300);
+    } else {
+      // Enviar log de login fallido
+      sendLogToCloudWatch('LOGIN_FAILED', { 
+        timestamp: new Date().toISOString(),
+        reason: 'invalid_password'
+      });
+      
+      showToast('Contraseña incorrecta :(', 'error');
+    }
+    setIsLoading(false);
+    setPassword('');
+  };
 
   // Obtener tokens al cargar la página
   useEffect(() => {
@@ -199,6 +387,12 @@ export default function Home() {
       return;
     }
     
+    // Enviar log de búsqueda
+    sendLogToCloudWatch('USER_SEARCH', { 
+      cedula,
+      timestamp: new Date().toISOString()
+    });
+    
     setLoading(true);
     setError('');
     setMessage('');
@@ -221,6 +415,14 @@ export default function Home() {
         });
         setMessage(`Usuario con cédula ${cedula} encontrado en STOP`);
         console.log('Usuario STOP:', stopUser);
+        
+        // Enviar log del resultado de búsqueda
+        sendLogToCloudWatch('SEARCH_RESULT', { 
+          cedula,
+          found: true,
+          company: 'Stop',
+          timestamp: new Date().toISOString()
+        });
       } else {
         // Si no existe en STOP, buscamos en YOYO
         const yoyoUser = await findYoyoUser(cedula);
@@ -238,13 +440,34 @@ export default function Home() {
           });
           setMessage(`Usuario con cédula ${cedula} encontrado en YOYO`);
           console.log('Usuario YOYO:', yoyoUser);
+          
+          // Enviar log del resultado de búsqueda
+          sendLogToCloudWatch('SEARCH_RESULT', { 
+            cedula,
+            found: true,
+            company: 'Yoyo',
+            timestamp: new Date().toISOString()
+          });
         } else {
           setMessage(`Usuario con cédula ${cedula} no encontrado en ninguna empresa`);
+          
+          // Enviar log del resultado de búsqueda
+          sendLogToCloudWatch('SEARCH_RESULT', { 
+            cedula,
+            found: false,
+            timestamp: new Date().toISOString()
+          });
         }
       }
     } catch (error) {
       console.error('Error al buscar usuario:', error);
-      setError(`Error al buscar usuario: ${error.message}`);
+      
+      // Enviar log de error
+      sendLogToCloudWatch('SEARCH_ERROR', { 
+        cedula,
+        error: error.message,
+        timestamp: new Date().toISOString()
+      });
       
       // Mostrar toast con mensaje de error
       if (error.message && error.message.includes('sede')) {
@@ -373,17 +596,20 @@ export default function Home() {
       const userData = {
         name: editedUser.name,
         phone: editedUser.phone,
-        cedula: editedUser.cedula, // Usar la cédula del editedUser (ya no es necesario extraerla del user original)
+        cedula: editedUser.cedula,
         cc: editedUser.cc,
-        password: editedUser.password === 'xxxx' ? '' : editedUser.password // Si no se cambió la contraseña, no enviarla
+        password: editedUser.password === 'xxxx' ? '' : editedUser.password
       };
-      
-      // Validar si se está intentando editar un usuario sin cambiar la contraseña
-      if (mode === 'edit' && userData.password === '') {
-        showToast(":/ Debes establecer una nueva contraseña", "error");
-        setLoading(false);
-        return;
-      }
+
+      // Enviar log de intento de guardado
+      sendLogToCloudWatch('SAVE_USER_ATTEMPT', { 
+        mode: mode,
+        userData: {
+          ...userData,
+          password: '***REDACTED***' // No incluir la contraseña real en los logs
+        },
+        timestamp: new Date().toISOString()
+      });
       
       if (mode === 'edit') {
         // Detectar si solo cambió el código de sede (cc)
@@ -415,6 +641,19 @@ export default function Home() {
           
           setMessage(`Sede del usuario ${editedUser.name} actualizada correctamente`);
           showToast("10/10 Sede actualizada con éxito", "success");
+          
+          // Enviar log de edición exitosa
+          sendLogToCloudWatch('USER_UPDATED', { 
+            cedula: editedUser.cedula,
+            company: editedUser.company,
+            changedFields: {
+              name: user.name !== editedUser.name,
+              phone: user.phone !== editedUser.phone,
+              cc: user.cc !== editedUser.cc,
+              password: editedUser.password !== 'xxxx'
+            },
+            timestamp: new Date().toISOString()
+          });
         } else {
           // Lógica para actualizar usuario existente (todos los campos)
           console.log('Guardando usuario editado:', userData);
@@ -428,6 +667,19 @@ export default function Home() {
           
           setMessage(`Usuario ${editedUser.name} actualizado correctamente`);
           showToast("10/10 Usuario actualizado con éxito", "success");
+          
+          // Enviar log de edición exitosa
+          sendLogToCloudWatch('USER_UPDATED', { 
+            cedula: editedUser.cedula,
+            company: editedUser.company,
+            changedFields: {
+              name: user.name !== editedUser.name,
+              phone: user.phone !== editedUser.phone,
+              cc: user.cc !== editedUser.cc,
+              password: editedUser.password !== 'xxxx'
+            },
+            timestamp: new Date().toISOString()
+          });
         }
       } else {
         // Lógica para crear nuevo usuario
@@ -442,13 +694,27 @@ export default function Home() {
         
         setMessage(`Usuario ${editedUser.name} creado correctamente`);
         showToast("10/10 Usuario creado con éxito", "success");
+        
+        // Enviar log de creación exitosa
+        sendLogToCloudWatch('USER_CREATED', { 
+          cedula: editedUser.cedula,
+          company: editedUser.company,
+          timestamp: new Date().toISOString()
+        });
       }
       
       setMode('search'); // Volver al modo de búsqueda
       setEditedUser(null);
     } catch (error) {
       console.error('Error al guardar/crear usuario:', error);
-      setError(`Error: ${error.message}`);
+      
+      // Enviar log de error
+      sendLogToCloudWatch('SAVE_USER_ERROR', { 
+        mode: mode,
+        cedula: editedUser?.cedula,
+        error: error.message,
+        timestamp: new Date().toISOString()
+      });
       
       // Mostrar toast con mensaje de error
       if (error.message && error.message.includes('tienda') || error.message.includes('código')) {
@@ -472,232 +738,402 @@ export default function Home() {
     }
   };
 
-  return (
-    <ThemeProvider theme={theme}>
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'flex-start',
-          minHeight: '100vh',
-          bgcolor: 'white',
-          px: 2,
-          pt: '15vh',
-        }}
-      >
-        {loadingTokens ? (
-          <Box sx={{ textAlign: 'center' }}>
-            <CircularProgress size={28} sx={{ mb: 2, color: 'black' }} />
-            <Typography variant="body2" color="text.secondary">
-              Cargando...
-            </Typography>
-          </Box>
-        ) : tokens.stop && tokens.yoyo ? (
-          <Box sx={{ textAlign: 'center', width: '100%', maxWidth: '500px' }}>
-            {/* Logos siempre visibles */}
-            <Box 
-              sx={{ 
-                display: 'flex', 
-                justifyContent: 'center', 
-                alignItems: 'center',
-                width: '50%',
-                maxWidth: '250px',
-                marginLeft: 'auto',
-                marginRight: 'auto',
-                marginBottom: '1.5rem',
-              }}
-            >
+  // Componente de botón de ayuda compartido para ambas vistas
+  const HelpButton = () => (
+    <Button
+      sx={{
+        position: 'absolute',
+        top: 16,
+        right: 16,
+        color: 'text.secondary',
+        fontSize: '0.85rem',
+        minWidth: 'unset',
+        padding: 0,
+        background: 'none',
+        boxShadow: 'none',
+        textTransform: 'none',
+        zIndex: 1000, // Asegurar que esté siempre por encima
+        '&:hover': {
+          background: 'none',
+          color: 'text.primary'
+        }
+      }}
+    >
+      ⓘ ayuda
+    </Button>
+  );
+
+  if (!isAuthenticated) {
+    return (
+      <ThemeProvider theme={theme}>
+        <Fade in={true} timeout={500}>
+          <Box
+            sx={{
+              minHeight: '100vh',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              position: 'relative',
+              p: 3
+            }}
+          >
+            {/* Usar el componente HelpButton en lugar de duplicar el código */}
+            <HelpButton />
+
+            {/* Logo único centrado */}
+            <Box sx={{ 
+              display: 'flex', 
+              justifyContent: 'center', 
+              mb: 3,
+              width: '100%',
+              maxWidth: 340,
+              marginLeft: 'auto',
+              marginRight: 'auto'
+            }}>
               <img 
                 src="/images/stop-yoyo-negro.png" 
                 alt="Logos STOP YOYO" 
                 style={{ 
-                  width: '100%',
-                  height: 'auto',
+                  width: '100%', 
+                  height: 'auto', 
+                  objectFit: 'contain',
+                  maxHeight: '60px'
                 }} 
               />
             </Box>
-            
-            {/* Título para modo edición/creación */}
-            {mode !== 'search' && (
-              <Typography 
-                variant="h5" 
-                sx={{ 
-                  fontWeight: 'bold', 
-                  mb: 4,
-                  textAlign: 'center'
-                }}
-              >
-                {mode === 'edit' ? 'Editar usuario' : 'Crear usuario'}
-              </Typography>
-            )}
-            
-            {/* En modo búsqueda, mostrar el buscador */}
-            {mode === 'search' && (
-              <Box component="form" onSubmit={handleSearch} sx={{ mb: 2 }}>
+
+            {/* Input contraseña */}
+            <form onSubmit={handlePasswordSubmit} style={{ width: '100%', maxWidth: 270 }} autoComplete="off">
+              <Box sx={{ position: 'relative', width: '100%' }}>
                 <TextField
-                  id="cedula"
-                  placeholder="Ingrese cédula"
-                  value={cedula}
-                  onChange={(e) => setCedula(e.target.value.replace(/\D/g, ''))}
-                  onKeyDown={(e) => e.key === 'Enter' && cedula.trim() && !loading && handleSearch(e)}
-                  onClick={handleInputClick}
-                  onFocus={handleInputFocus}
-                  disabled={loading}
-                  autoComplete="off"
-                  autoFocus
-                  inputRef={inputRef}
-                  inputProps={{
-                    inputMode: 'numeric',
-                    pattern: '[0-9]*',
-                    style: {
-                      paddingLeft: '14px',
-                      paddingRight: '14px',
-                    }
-                  }}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Ingrese contraseña"
+                  type={showPassword ? 'text' : 'password'}
+                  onFocus={() => setPassword('')}
+                  fullWidth
                   InputProps={{
                     endAdornment: (
-                      <InputAdornment 
-                        position="end"
-                        sx={{
-                          position: 'absolute',
-                          right: '14px',
-                          paddingRight: 0,
-                          marginRight: 0,
-                        }}
-                      >
+                      <InputAdornment position="end">
                         <IconButton
+                          onClick={() => setShowPassword(!showPassword)}
                           edge="end"
-                          onClick={handleSearch}
-                          disabled={loading || !cedula.trim()}
-                          sx={{
-                            bgcolor: 'black',
-                            color: 'white',
-                            width: 28,
-                            height: 28,
-                            '&:hover': {
-                              bgcolor: 'rgba(0, 0, 0, 0.9)',
-                            },
-                            '&.Mui-disabled': {
-                              bgcolor: 'rgba(0, 0, 0, 0.3)',
-                            },
-                            borderRadius: '50%',
-                            margin: 0,
-                            padding: 0,
-                          }}
+                          tabIndex={-1}
+                          size="small"
                         >
-                          {loading ? (
-                            <CircularProgress size={14} sx={{ color: 'white' }} />
-                          ) : (
-                            <ArrowForwardIcon sx={{ fontSize: 16 }} />
-                          )}
+                          {showPassword ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
                         </IconButton>
                       </InputAdornment>
                     ),
                   }}
-                  variant="outlined"
+                  sx={{
+                    mb: 0.5,
+                    background: '#fff',
+                    borderRadius: '12px',
+                    fontSize: '1.1rem'
+                  }}
+                  inputProps={{ style: { fontSize: '1.1rem' } }}
                 />
               </Box>
-            )}
-            
-            {/* Mensajes solo en modo búsqueda */}
-            {mode === 'search' && !message && !error && !searchActive && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                Solo para usuarios de la app web
+              {/* Botón "→ ingresar" alineado a la derecha debajo del input */}
+              <Box
+                sx={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  alignItems: 'center',
+                  mt: 0.5,
+                  mb: 1,
+                  width: '100%',
+                  cursor: isLoading ? 'not-allowed' : 'pointer',
+                  userSelect: 'none',
+                  fontSize: '0.85rem',
+                  color: '#666',
+                  opacity: isLoading ? 0.5 : 1,
+                  fontWeight: 400,
+                  position: 'relative',
+                  right: '2px'
+                }}
+                onClick={!isLoading ? handlePasswordSubmit : undefined}
+                tabIndex={0}
+                role="button"
+              >
+                {isLoading ? <CircularProgress size={14} color="inherit" /> : '→ ingresar'}
+              </Box>
+            </form>
+
+            {/* Mensaje de bienvenida */}
+            <Box sx={{ textAlign: 'center', mt: 2 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 0.2 }}>
+                Bienvenido(a)
               </Typography>
-            )}
-            
-            {/* Error siempre visible */}
-            {error && (
-              <Typography 
-                variant="body2" 
+              <Typography variant="body2" color="text.secondary">
+                Crea y edita los usuarios de la app web de LeanCore y Stop
+              </Typography>
+            </Box>
+
+            {/* Toast - cambiar posición a arriba y estilo a blanco y negro */}
+            <Snackbar
+              open={toast.visible}
+              autoHideDuration={3000}
+              onClose={hideToast}
+              anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+            >
+              <Alert 
+                onClose={hideToast} 
+                severity={toast.type}
                 sx={{ 
-                  mt: 2, 
-                  fontStyle: 'italic', 
-                  color: 'text.primary',
-                  textAlign: 'center'
+                  width: '100%',
+                  backgroundColor: 'white',
+                  color: 'black',
+                  border: '1px solid #e0e0e0',
+                  borderRadius: '4px',
+                  boxShadow: 'none',
+                  '& .MuiAlert-icon': {
+                    color: 'black'
+                  }
                 }}
               >
-                {error}
+                {toast.message}
+              </Alert>
+            </Snackbar>
+          </Box>
+        </Fade>
+      </ThemeProvider>
+    );
+  }
+
+  return (
+    <ThemeProvider theme={theme}>
+      <Fade in={true} timeout={500}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'flex-start',
+            minHeight: '100vh',
+            bgcolor: 'white',
+            px: 2,
+            pt: '15vh',
+            position: 'relative', // Para posicionar el botón de ayuda
+          }}
+        >
+          {/* Añadir el botón de ayuda también en la vista principal */}
+          <HelpButton />
+          
+          {/* Botón para cerrar sesión */}
+          <Button
+            onClick={handleLogout}
+            sx={{
+              position: 'absolute',
+              top: 16,
+              left: 16,
+              color: 'text.secondary',
+              fontSize: '0.85rem',
+              minWidth: 'unset',
+              padding: 0,
+              background: 'none',
+              boxShadow: 'none',
+              textTransform: 'none',
+              zIndex: 1000,
+              '&:hover': {
+                background: 'none',
+                color: 'text.primary'
+              }
+            }}
+          >
+            ← salir
+          </Button>
+          
+          {loadingTokens ? (
+            <Box sx={{ textAlign: 'center' }}>
+              <CircularProgress size={28} sx={{ mb: 2, color: 'black' }} />
+              <Typography variant="body2" color="text.secondary">
+                Cargando...
               </Typography>
-            )}
-            
-            {/* Detalles del usuario en modo búsqueda */}
-            {mode === 'search' && message && !searchActive && (
-              <Box sx={{ width: '100%', textAlign: 'left', mt: 2 }}>
-                {user ? (
-                  // Si tenemos datos de usuario, mostrar sus detalles
-                  <Box sx={{ width: '100%', pt: 2 }}>
-                    <Box sx={{ mb: 3 }}>
-                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                        Nombre
-                      </Typography>
-                      <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
-                        {user.name}
-                      </Typography>
-                    </Box>
-                    
-                    <Box sx={{ mb: 3 }}>
-                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                        Empresa
-                      </Typography>
-                      <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
-                        {user.company}
-                      </Typography>
-                    </Box>
-                    
-                    <Box sx={{ mb: 3 }}>
-                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                        Celular
-                      </Typography>
-                      <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
-                        {user.phone}
-                      </Typography>
-                    </Box>
-                    
-                    <Box sx={{ mb: 3 }}>
-                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                        Código Tienda
-                      </Typography>
-                      <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
-                        {user.cc || 'Sin código'}
-                      </Typography>
-                    </Box>
-                    
-                    <Box sx={{ mb: 3 }}>
-                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                        Contraseña
-                      </Typography>
-                      <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
-                        {user.password}
-                      </Typography>
-                    </Box>
-                    
-                    <Box sx={{ textAlign: 'right', mt: 4 }}>
-                      <Typography 
-                        variant="body2" 
-                        sx={{ 
-                          display: 'inline-block',
-                          color: 'text.primary',
-                          cursor: 'pointer'
-                        }}
-                        onClick={handleStartEdit}
-                      >
-                        /editar
-                      </Typography>
-                    </Box>
-                  </Box>
-                ) : (
-                  <Box sx={{ width: '100%', textAlign: 'center' }}>
-                    <Typography 
-                      variant="body2" 
-                      color="text.primary"
-                    >
-                      {message}
-                    </Typography>
-                    
-                    {message.includes('no encontrado') && (
-                      <Box sx={{ mt: 3 }}>
+            </Box>
+          ) : tokens.stop && tokens.yoyo ? (
+            <Box sx={{ textAlign: 'center', width: '100%', maxWidth: '500px' }}>
+              {/* Logos siempre visibles */}
+              <Box 
+                sx={{ 
+                  display: 'flex', 
+                  justifyContent: 'center', 
+                  alignItems: 'center',
+                  width: '50%',
+                  maxWidth: '250px',
+                  marginLeft: 'auto',
+                  marginRight: 'auto',
+                  marginBottom: '1.5rem',
+                }}
+              >
+                <img 
+                  src="/images/stop-yoyo-negro.png" 
+                  alt="Logos STOP YOYO" 
+                  style={{ 
+                    width: '100%',
+                    height: 'auto',
+                  }} 
+                />
+              </Box>
+              
+              {/* Título para modo edición/creación */}
+              {mode !== 'search' && (
+                <Typography 
+                  variant="h5" 
+                  sx={{ 
+                    fontWeight: 'bold', 
+                    mb: 4,
+                    textAlign: 'center'
+                  }}
+                >
+                  {mode === 'edit' ? 'Editar usuario' : 'Crear usuario'}
+                </Typography>
+              )}
+              
+              {/* En modo búsqueda, mostrar el buscador */}
+              {mode === 'search' && (
+                <Box component="form" onSubmit={handleSearch} sx={{ mb: 2 }}>
+                  <TextField
+                    id="cedula"
+                    placeholder="Ingrese cédula"
+                    value={cedula}
+                    onChange={(e) => setCedula(e.target.value.replace(/\D/g, ''))}
+                    onKeyDown={(e) => e.key === 'Enter' && cedula.trim() && !loading && handleSearch(e)}
+                    onClick={handleInputClick}
+                    onFocus={handleInputFocus}
+                    disabled={loading}
+                    autoComplete="off"
+                    autoFocus
+                    inputRef={inputRef}
+                    inputProps={{
+                      inputMode: 'numeric',
+                      pattern: '[0-9]*',
+                      style: {
+                        paddingLeft: '14px',
+                        paddingRight: '14px',
+                      }
+                    }}
+                    InputProps={{
+                      endAdornment: (
+                        <InputAdornment 
+                          position="end"
+                          sx={{
+                            position: 'absolute',
+                            right: '14px',
+                            paddingRight: 0,
+                            marginRight: 0,
+                          }}
+                        >
+                          <IconButton
+                            edge="end"
+                            onClick={handleSearch}
+                            disabled={loading || !cedula.trim()}
+                            sx={{
+                              bgcolor: 'black',
+                              color: 'white',
+                              width: 28,
+                              height: 28,
+                              '&:hover': {
+                                bgcolor: 'rgba(0, 0, 0, 0.9)',
+                              },
+                              '&.Mui-disabled': {
+                                bgcolor: 'rgba(0, 0, 0, 0.3)',
+                              },
+                              borderRadius: '50%',
+                              margin: 0,
+                              padding: 0,
+                            }}
+                          >
+                            {loading ? (
+                              <CircularProgress size={14} sx={{ color: 'white' }} />
+                            ) : (
+                              <ArrowForwardIcon sx={{ fontSize: 16 }} />
+                            )}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    }}
+                    variant="outlined"
+                  />
+                </Box>
+              )}
+              
+              {/* Mensajes solo en modo búsqueda */}
+              {mode === 'search' && !message && !error && !searchActive && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                  Solo para usuarios de la app web
+                </Typography>
+              )}
+              
+              {/* Error siempre visible */}
+              {error && (
+                <Typography 
+                  variant="body2" 
+                  sx={{ 
+                    mt: 2, 
+                    fontStyle: 'italic', 
+                    color: 'text.primary',
+                    textAlign: 'center'
+                  }}
+                >
+                  {error}
+                </Typography>
+              )}
+              
+              {/* Detalles del usuario en modo búsqueda */}
+              {mode === 'search' && message && !searchActive && (
+                <Box sx={{ width: '100%', textAlign: 'left', mt: 2 }}>
+                  {user ? (
+                    // Si tenemos datos de usuario, mostrar sus detalles
+                    <Box sx={{ width: '100%', pt: 2 }}>
+                      <Box sx={{ mb: 3 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                          Nombre
+                        </Typography>
+                        <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
+                          {user.name}
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ mb: 3 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                          Empresa
+                        </Typography>
+                        <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
+                          {user.company}
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ mb: 3 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                          Celular
+                        </Typography>
+                        <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
+                          {user.phone}
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ mb: 3 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                          Código Tienda
+                        </Typography>
+                        <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
+                          {user.cc || 'Sin código'}
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ mb: 3 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                          Contraseña
+                        </Typography>
+                        <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
+                          {user.password}
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ textAlign: 'right', mt: 4 }}>
                         <Typography 
                           variant="body2" 
                           sx={{ 
@@ -705,310 +1141,273 @@ export default function Home() {
                             color: 'text.primary',
                             cursor: 'pointer'
                           }}
-                          onClick={handleStartCreate}
+                          onClick={handleStartEdit}
                         >
-                          +crear usuario
+                          /editar
                         </Typography>
                       </Box>
-                    )}
-                  </Box>
-                )}
-              </Box>
-            )}
-            
-            {/* Formulario de edición/creación */}
-            {(mode === 'edit' || mode === 'create') && editedUser && (
-              <Box sx={{ width: '100%', textAlign: 'left' }}>
-                {/* Cédula (mostrada en ambos modos, pero no editable) */}
-                <Box sx={{ mb: 3 }}>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                    Cédula
-                  </Typography>
-                  <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
-                    {editedUser.cedula}
-                  </Typography>
-                </Box>
-                
-                {/* Nombre */}
-                <Box sx={{ mb: 3 }}>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                    Nombre
-                  </Typography>
-                  <input 
-                    value={editedUser.name}
-                    onChange={(e) => handleFieldChange('name', e.target.value)}
-                    style={{ 
-                      width: '100%', 
-                      borderTop: 'none',
-                      borderLeft: 'none',
-                      borderRight: 'none',
-                      borderBottom: '1px solid #ccc',
-                      padding: '0 0 4px 0',
-                      fontSize: '1rem',
-                      fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-                      outline: 'none'
-                    }}
-                  />
-                </Box>
-                
-                {/* Empresa */}
-                <Box sx={{ mb: 3 }}>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                    Empresa
-                  </Typography>
-                  <select
-                    value={editedUser.company}
-                    onChange={(e) => handleFieldChange('company', e.target.value)}
-                    style={{ 
-                      width: '100%', 
-                      borderTop: 'none',
-                      borderLeft: 'none',
-                      borderRight: 'none',
-                      borderBottom: '1px solid #ccc',
-                      padding: '0 0 4px 0',
-                      fontSize: '1rem',
-                      fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-                      outline: 'none',
-                      background: 'white',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <option value="Stop">Stop</option>
-                    <option value="Yoyo">Yoyo</option>
-                  </select>
-                </Box>
-                
-                {/* Celular */}
-                <Box sx={{ mb: 3 }}>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                    Celular
-                  </Typography>
-                  <input 
-                    value={editedUser.phone}
-                    onChange={(e) => handleFieldChange('phone', e.target.value)}
-                    style={{ 
-                      width: '100%', 
-                      borderTop: 'none',
-                      borderLeft: 'none',
-                      borderRight: 'none',
-                      borderBottom: '1px solid #ccc',
-                      padding: '0 0 4px 0',
-                      fontSize: '1rem',
-                      fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-                      outline: 'none'
-                    }}
-                  />
-                </Box>
-                
-                {/* Código Tienda */}
-                <Box sx={{ mb: 3 }}>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                    Código Tienda
-                  </Typography>
-                  <input 
-                    value={editedUser.cc || ''}
-                    onChange={(e) => handleFieldChange('cc', e.target.value)}
-                    style={{ 
-                      width: '100%', 
-                      borderTop: 'none',
-                      borderLeft: 'none',
-                      borderRight: 'none',
-                      borderBottom: '1px solid #ccc',
-                      padding: '0 0 4px 0',
-                      fontSize: '1rem',
-                      fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-                      outline: 'none'
-                    }}
-                  />
-                </Box>
-                
-                {/* Contraseña */}
-                <Box sx={{ mb: 3 }}>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
-                    Contraseña
-                  </Typography>
-                  <input 
-                    type={showPassword || mode === 'create' ? 'text' : 'password'}
-                    value={mode === 'edit' && !showPassword ? 'xxxx' : editedUser.password}
-                    onChange={(e) => handleFieldChange('password', e.target.value)}
-                    onFocus={handlePasswordFocus}
-                    style={{ 
-                      width: '100%', 
-                      borderTop: 'none',
-                      borderLeft: 'none',
-                      borderRight: 'none',
-                      borderBottom: '1px solid #ccc',
-                      padding: '0 0 4px 0',
-                      fontSize: '1rem',
-                      fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-                      outline: 'none'
-                    }}
-                  />
-                </Box>
-                
-                {/* Botones de acción */}
-                <Box sx={{ textAlign: 'right', mt: 4, display: 'flex', justifyContent: 'flex-end', gap: 3 }}>
-                  <Typography 
-                    variant="body2" 
-                    sx={{ 
-                      display: 'inline-block',
-                      color: 'text.secondary',
-                      cursor: 'pointer'
-                    }}
-                    onClick={handleCancel}
-                  >
-                    cancelar
-                  </Typography>
-                  
-                  {mode === 'edit' ? (
-                    <Typography
-                      variant="body2" 
-                      sx={{ 
-                        display: 'inline-block',
-                        color: loading ? 'text.disabled' : 'text.primary',
-                        cursor: loading ? 'default' : 'pointer',
-                        display: 'flex',
-                        alignItems: 'center'
-                      }}
-                      onClick={!loading ? handleSaveUser : undefined}
-                    >
-                      {loading ? (
-                        <>
-                          <CircularProgress size={14} sx={{ mr: 1, color: 'text.disabled' }} />
-                          guardando...
-                        </>
-                      ) : (
-                        hasChangedPassword && !hasChangedOtherFields 
-                          ? '* cambiar contraseña' 
-                          : '↓ guardar'
-                      )}
-                    </Typography>
+                    </Box>
                   ) : (
-                    <Typography
-                      variant="body2" 
-                      sx={{ 
-                        display: 'inline-block',
-                        color: loading ? 'text.disabled' : 'text.primary',
-                        cursor: loading ? 'default' : 'pointer',
-                        display: 'flex',
-                        alignItems: 'center'
-                      }}
-                      onClick={!loading ? handleSaveUser : undefined}
-                    >
-                      {loading ? (
-                        <>
-                          <CircularProgress size={14} sx={{ mr: 1, color: 'text.disabled' }} />
-                          creando...
-                        </>
-                      ) : (
-                        '@ crear'
+                    <Box sx={{ width: '100%', textAlign: 'center' }}>
+                      <Typography 
+                        variant="body2" 
+                        color="text.primary"
+                      >
+                        {message}
+                      </Typography>
+                      
+                      {message.includes('no encontrado') && (
+                        <Box sx={{ mt: 3 }}>
+                          <Typography 
+                            variant="body2" 
+                            sx={{ 
+                              display: 'inline-block',
+                              color: 'text.primary',
+                              cursor: 'pointer'
+                            }}
+                            onClick={handleStartCreate}
+                          >
+                            +crear usuario
+                          </Typography>
+                        </Box>
                       )}
-                    </Typography>
+                    </Box>
                   )}
                 </Box>
-              </Box>
-            )}
-          </Box>
-        ) : (
-          <Typography 
-            variant="body2" 
-            sx={{ 
-              textAlign: 'center', 
-              fontStyle: 'italic'
-            }}
-          >
-            {error || 'No se pudieron obtener los tokens de autenticación. Por favor recargue la página.'}
-          </Typography>
-        )}
-      </Box>
-      
-      {/* Botón provisional para mostrar toast de éxito */}
-      <Box 
-        sx={{ 
-          position: 'fixed', 
-          bottom: '10px', 
-          right: '10px',
-          zIndex: 9000
-        }}
-      >
-        <Typography
-          variant="body2"
-          onClick={() => toast.visible ? hideToast() : showToast("10/10 Creaste el usuario con éxito", "success")}
-          sx={{
-            cursor: 'pointer',
-            fontSize: '0.8rem',
-            color: '#666',
-            padding: '8px 12px',
-            border: '1px solid #ccc',
-            borderRadius: '4px',
-            backgroundColor: 'white',
-            '&:hover': {
-              backgroundColor: '#f5f5f5'
-            }
-          }}
-        >
-          {toast.visible ? 'Cerrar toast' : 'Mostrar toast de éxito'}
-        </Typography>
-      </Box>
-      
-      {/* Toast Notification */}
-      {toast.visible && (
-        <Box
-          sx={{
-            position: 'fixed',
-            top: '20px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 9999,
-            backgroundColor: 'white',
-            borderRadius: '4px',
-            boxShadow: 'none',
-            minWidth: '250px',
-            maxWidth: '90%',
-            padding: '16px',
-            border: '1px solid #e0e0e0',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
-            <Typography 
-              variant="body1" 
-              sx={{ 
-                fontWeight: 'normal',
-                color: 'black'
-              }}
-            >
-              {toast.message}
-            </Typography>
-            <IconButton 
-              size="small" 
-              onClick={hideToast}
-              sx={{ 
-                padding: 0, 
-                marginLeft: 1,
-                marginTop: '-4px',
-                '&:hover': { backgroundColor: 'transparent' } 
-              }}
-            >
-              <CloseIcon sx={{ fontSize: 18, color: '#999' }} />
-            </IconButton>
-          </Box>
-          
-          {toast.details && (
+              )}
+              
+              {/* Formulario de edición/creación */}
+              {(mode === 'edit' || mode === 'create') && editedUser && (
+                <Box sx={{ width: '100%', textAlign: 'left' }}>
+                  {/* Cédula (mostrada en ambos modos, pero no editable) */}
+                  <Box sx={{ mb: 3 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                      Cédula
+                    </Typography>
+                    <Typography variant="body1" sx={{ borderBottom: '1px solid #ccc', pb: 0.5 }}>
+                      {editedUser.cedula}
+                    </Typography>
+                  </Box>
+                  
+                  {/* Nombre */}
+                  <Box sx={{ mb: 3 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                      Nombre
+                    </Typography>
+                    <input 
+                      value={editedUser.name}
+                      onChange={(e) => handleFieldChange('name', e.target.value)}
+                      style={{ 
+                        width: '100%', 
+                        borderTop: 'none',
+                        borderLeft: 'none',
+                        borderRight: 'none',
+                        borderBottom: '1px solid #ccc',
+                        padding: '0 0 4px 0',
+                        fontSize: '1rem',
+                        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+                        outline: 'none'
+                      }}
+                    />
+                  </Box>
+                  
+                  {/* Empresa */}
+                  <Box sx={{ mb: 3 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                      Empresa
+                    </Typography>
+                    <select
+                      value={editedUser.company}
+                      onChange={(e) => handleFieldChange('company', e.target.value)}
+                      style={{ 
+                        width: '100%', 
+                        borderTop: 'none',
+                        borderLeft: 'none',
+                        borderRight: 'none',
+                        borderBottom: '1px solid #ccc',
+                        padding: '0 0 4px 0',
+                        fontSize: '1rem',
+                        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+                        outline: 'none',
+                        background: 'white',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <option value="Stop">Stop</option>
+                      <option value="Yoyo">Yoyo</option>
+                    </select>
+                  </Box>
+                  
+                  {/* Celular */}
+                  <Box sx={{ mb: 3 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                      Celular
+                    </Typography>
+                    <input 
+                      value={editedUser.phone}
+                      onChange={(e) => handleFieldChange('phone', e.target.value)}
+                      style={{ 
+                        width: '100%', 
+                        borderTop: 'none',
+                        borderLeft: 'none',
+                        borderRight: 'none',
+                        borderBottom: '1px solid #ccc',
+                        padding: '0 0 4px 0',
+                        fontSize: '1rem',
+                        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+                        outline: 'none'
+                      }}
+                    />
+                  </Box>
+                  
+                  {/* Código Tienda */}
+                  <Box sx={{ mb: 3 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                      Código Tienda
+                    </Typography>
+                    <input 
+                      value={editedUser.cc || ''}
+                      onChange={(e) => handleFieldChange('cc', e.target.value)}
+                      style={{ 
+                        width: '100%', 
+                        borderTop: 'none',
+                        borderLeft: 'none',
+                        borderRight: 'none',
+                        borderBottom: '1px solid #ccc',
+                        padding: '0 0 4px 0',
+                        fontSize: '1rem',
+                        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+                        outline: 'none'
+                      }}
+                    />
+                  </Box>
+                  
+                  {/* Contraseña */}
+                  <Box sx={{ mb: 3 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
+                      Contraseña
+                    </Typography>
+                    <input 
+                      type={showPassword || mode === 'create' ? 'text' : 'password'}
+                      value={mode === 'edit' && !showPassword ? 'xxxx' : editedUser.password}
+                      onChange={(e) => handleFieldChange('password', e.target.value)}
+                      onFocus={handlePasswordFocus}
+                      style={{ 
+                        width: '100%', 
+                        borderTop: 'none',
+                        borderLeft: 'none',
+                        borderRight: 'none',
+                        borderBottom: '1px solid #ccc',
+                        padding: '0 0 4px 0',
+                        fontSize: '1rem',
+                        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+                        outline: 'none'
+                      }}
+                    />
+                  </Box>
+                  
+                  {/* Botones de acción */}
+                  <Box sx={{ textAlign: 'right', mt: 4, display: 'flex', justifyContent: 'flex-end', gap: 3 }}>
+                    <Typography 
+                      variant="body2" 
+                      sx={{ 
+                        display: 'inline-block',
+                        color: 'text.secondary',
+                        cursor: 'pointer'
+                      }}
+                      onClick={handleCancel}
+                    >
+                      cancelar
+                    </Typography>
+                    
+                    {mode === 'edit' ? (
+                      <Typography
+                        variant="body2" 
+                        sx={{ 
+                          display: 'inline-block',
+                          color: loading ? 'text.disabled' : 'text.primary',
+                          cursor: loading ? 'default' : 'pointer',
+                          display: 'flex',
+                          alignItems: 'center'
+                        }}
+                        onClick={!loading ? handleSaveUser : undefined}
+                      >
+                        {loading ? (
+                          <>
+                            <CircularProgress size={14} sx={{ mr: 1, color: 'text.disabled' }} />
+                            guardando...
+                          </>
+                        ) : (
+                          hasChangedPassword && !hasChangedOtherFields 
+                            ? '* cambiar contraseña' 
+                            : '↓ guardar'
+                        )}
+                      </Typography>
+                    ) : (
+                      <Typography
+                        variant="body2" 
+                        sx={{ 
+                          display: 'inline-block',
+                          color: loading ? 'text.disabled' : 'text.primary',
+                          cursor: loading ? 'default' : 'pointer',
+                          display: 'flex',
+                          alignItems: 'center'
+                        }}
+                        onClick={!loading ? handleSaveUser : undefined}
+                      >
+                        {loading ? (
+                          <>
+                            <CircularProgress size={14} sx={{ mr: 1, color: 'text.disabled' }} />
+                            creando...
+                          </>
+                        ) : (
+                          '@ crear'
+                        )}
+                      </Typography>
+                    )}
+                  </Box>
+                </Box>
+              )}
+            </Box>
+          ) : (
             <Typography 
               variant="body2" 
               sx={{ 
-                color: '#666',
-                fontSize: '0.8rem',
-                mt: 1
+                textAlign: 'center', 
+                fontStyle: 'italic'
               }}
             >
-              {toast.details}
+              {error || 'No se pudieron obtener los tokens de autenticación. Por favor recargue la página.'}
             </Typography>
           )}
         </Box>
-      )}
+      </Fade>
+      
+      {/* Toast que aparece en la parte superior */}
+      <Snackbar
+        open={toast.visible}
+        autoHideDuration={3000}
+        onClose={hideToast}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Alert 
+          onClose={hideToast} 
+          severity={toast.type}
+          sx={{ 
+            width: '100%',
+            backgroundColor: 'white',
+            color: 'black',
+            border: '1px solid #e0e0e0',
+            borderRadius: '4px',
+            boxShadow: 'none',
+            '& .MuiAlert-icon': {
+              color: 'black'
+            }
+          }}
+        >
+          {toast.message}
+        </Alert>
+      </Snackbar>
     </ThemeProvider>
   );
 } 
