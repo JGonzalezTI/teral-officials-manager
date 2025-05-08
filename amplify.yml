@@ -8,7 +8,7 @@ frontend:
   phases:
     preBuild:
       commands:
-        - npm ci
+        - npm install
         - npm install aws-sdk
     build:
       commands:
