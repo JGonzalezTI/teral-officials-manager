@@ -9,6 +9,7 @@ frontend:
     preBuild:
       commands:
         - npm ci
+        - npm install aws-sdk
     build:
       commands:
         - echo "Setting environment variables"

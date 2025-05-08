@@ -19,12 +19,12 @@ Para que el logging funcione correctamente en producción, necesitas:
 
 ## Pasos para configurar CloudWatch Logs en Amplify
 
-### 1. Instalar dependencias necesarias
+### 1. Configurar la instalación de dependencias necesarias
 
-Asegúrate de que tienes instalada la biblioteca AWS SDK:
+La dependencia aws-sdk se instalará automáticamente durante el proceso de despliegue en Amplify. Esto debe configurarse en la configuración de build de Amplify con el siguiente comando:
 
 ```bash
-npm install aws-sdk
+npm ci && npm install aws-sdk && npm run build
 ```
 
 ### 2. Crear un rol IAM con permisos de CloudWatch Logs
