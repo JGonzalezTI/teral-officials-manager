@@ -41,13 +41,27 @@ export async function POST(request) {
       YOYO_CLIENT_SECRET: process.env.YOYO_CLIENT_SECRET || 'NO DEFINIDO',
       // Variables públicas
       NEXT_PUBLIC_STOP_CLIENT_ID: process.env.NEXT_PUBLIC_STOP_CLIENT_ID || 'NO DEFINIDO',
+      NEXT_PUBLIC_STOP_CLIENT_SECRET: process.env.NEXT_PUBLIC_STOP_CLIENT_SECRET || 'NO DEFINIDO',
       NEXT_PUBLIC_YOYO_CLIENT_ID: process.env.NEXT_PUBLIC_YOYO_CLIENT_ID || 'NO DEFINIDO',
+      NEXT_PUBLIC_YOYO_CLIENT_SECRET: process.env.NEXT_PUBLIC_YOYO_CLIENT_SECRET || 'NO DEFINIDO',
       // URLs
       NEXT_PUBLIC_AUTH_BASE_URL: process.env.NEXT_PUBLIC_AUTH_BASE_URL || 'NO DEFINIDO',
       NEXT_PUBLIC_AUTH_TOKEN_PATH: process.env.NEXT_PUBLIC_AUTH_TOKEN_PATH || 'NO DEFINIDO'
     };
     
     console.log('🔍 DEBUG - Variables de entorno disponibles:', envDebug);
+    
+    // Contar cuántas variables hay en total
+    const totalVars = Object.keys(process.env).length;
+    // Listar las primeras 20 variables (sin mostrar valores sensibles)
+    const sampleVars = Object.keys(process.env).slice(0, 20).map(key => {
+      const value = key.includes('SECRET') || key.includes('KEY') || key.includes('PASSWORD') 
+        ? '********' 
+        : process.env[key];
+      return { key, value };
+    });
+    
+    console.log(`🔍 DEBUG - Total de variables de entorno: ${totalVars}. Muestra:`, sampleVars);
     
     // Definir las credenciales según el proveedor
     let clientId, clientSecret, authBaseUrl, authTokenPath;
@@ -58,6 +72,15 @@ export async function POST(request) {
     } else { // stop
       clientId = process.env.STOP_CLIENT_ID;
       clientSecret = process.env.STOP_CLIENT_SECRET;
+      
+      console.log('🔍 DEBUG - Intentando credenciales STOP:', {
+        clientId: {
+          STOP_CLIENT_ID: process.env.STOP_CLIENT_ID || 'NO DEFINIDO',
+          NEXT_PUBLIC_STOP_CLIENT_ID: process.env.NEXT_PUBLIC_STOP_CLIENT_ID || 'NO DEFINIDO',
+          valorFinal: clientId || 'NO DEFINIDO'
+        },
+        clientSecret: clientSecret ? 'DEFINIDO' : 'NO DEFINIDO'
+      });
     }
     
     // Obtener URLs de autenticación (estas aún pueden ser públicas)
@@ -79,7 +102,13 @@ export async function POST(request) {
             },
             variablesDisponibles: Object.keys(process.env)
               .filter(key => !key.includes('SECRET') && !key.includes('KEY')) // Filtrar secretos por seguridad
-              .sort()
+              .sort(),
+            totalVariables: totalVars,
+            tiposVariables: {
+              conNEXT_PUBLIC: Object.keys(process.env).filter(key => key.startsWith('NEXT_PUBLIC_')).length,
+              conSTOP: Object.keys(process.env).filter(key => key.includes('STOP')).length,
+              conYOYO: Object.keys(process.env).filter(key => key.includes('YOYO')).length,
+            }
           }
         },
         { status: 500 }

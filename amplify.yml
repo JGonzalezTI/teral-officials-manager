@@ -8,13 +8,26 @@ frontend:
   phases:
     preBuild:
       commands:
-        - npm install
+        - npm ci
         - npm install aws-sdk
     build:
       commands:
         - echo "Setting environment variables"
+        # Exportar solo las variables públicas
         - export NEXT_PUBLIC_AMPLIFY_DEPLOYMENT=true
         - export NEXT_PUBLIC_APP_VERSION=1.0.0
+        
+        # Capturar variables privadas del servidor en .env.production
+        - echo "Capturing server environment variables"
+        - env | grep -e STOP_CLIENT_ID -e STOP_CLIENT_SECRET >> .env.production
+        - env | grep -e YOYO_CLIENT_ID -e YOYO_CLIENT_SECRET >> .env.production
+        - env | grep -e AWS_ >> .env.production
+        
+        # Mostrar información para depuración (sin mostrar secretos)
+        - echo "Environment file created with server variables:"
+        - grep -v SECRET .env.production || echo "No environment variables found"
+        
+        # Construir la aplicación
         - npm run build
   artifacts:
     baseDirectory: .next
@@ -37,4 +50,39 @@ environmentVariables:
   - name: NODE_ENV
     value: production
   - name: NEXT_PUBLIC_AMPLIFY_DEPLOYMENT
-    value: true 
+    value: "true"
+  # Variables para STOP (servidor)
+  - name: STOP_CLIENT_ID
+    value: ${STOP_CLIENT_ID}
+  - name: STOP_CLIENT_SECRET
+    value: ${STOP_CLIENT_SECRET}
+  # Variables para YOYO (servidor)
+  - name: YOYO_CLIENT_ID
+    value: ${YOYO_CLIENT_ID}
+  - name: YOYO_CLIENT_SECRET
+    value: ${YOYO_CLIENT_SECRET}
+  # Variables públicas para STOP
+  - name: NEXT_PUBLIC_STOP_CLIENT_ID
+    value: ${NEXT_PUBLIC_STOP_CLIENT_ID}
+  - name: NEXT_PUBLIC_STOP_FINANCIAL_ENTITY_ID
+    value: ${NEXT_PUBLIC_STOP_FINANCIAL_ENTITY_ID}
+  # Variables públicas para YOYO
+  - name: NEXT_PUBLIC_YOYO_CLIENT_ID
+    value: ${NEXT_PUBLIC_YOYO_CLIENT_ID}
+  - name: NEXT_PUBLIC_YOYO_FINANCIAL_ENTITY_ID
+    value: ${NEXT_PUBLIC_YOYO_FINANCIAL_ENTITY_ID}
+  # URLs de API
+  - name: NEXT_PUBLIC_AUTH_BASE_URL
+    value: ${NEXT_PUBLIC_AUTH_BASE_URL}
+  - name: NEXT_PUBLIC_AUTH_TOKEN_PATH
+    value: ${NEXT_PUBLIC_AUTH_TOKEN_PATH}
+  - name: NEXT_PUBLIC_API_BASE_URL
+    value: ${NEXT_PUBLIC_API_BASE_URL}
+  - name: NEXT_PUBLIC_FIND_USER_ENDPOINT
+    value: ${NEXT_PUBLIC_FIND_USER_ENDPOINT}
+  - name: NEXT_PUBLIC_UPDATE_BRANCH_ENDPOINT
+    value: ${NEXT_PUBLIC_UPDATE_BRANCH_ENDPOINT}
+  - name: NEXT_PUBLIC_CREATE_USER_ENDPOINT
+    value: ${NEXT_PUBLIC_CREATE_USER_ENDPOINT}
+  - name: NEXT_PUBLIC_UPDATE_USER_ENDPOINT
+    value: ${NEXT_PUBLIC_UPDATE_USER_ENDPOINT} 
