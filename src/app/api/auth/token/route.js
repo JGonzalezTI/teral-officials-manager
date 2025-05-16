@@ -33,6 +33,22 @@ export async function POST(request) {
       );
     }
     
+    // DEBUG: Mostrar las variables de entorno disponibles
+    const envDebug = {
+      STOP_CLIENT_ID: process.env.STOP_CLIENT_ID || 'NO DEFINIDO',
+      STOP_CLIENT_SECRET: process.env.STOP_CLIENT_SECRET || 'NO DEFINIDO',
+      YOYO_CLIENT_ID: process.env.YOYO_CLIENT_ID || 'NO DEFINIDO',
+      YOYO_CLIENT_SECRET: process.env.YOYO_CLIENT_SECRET || 'NO DEFINIDO',
+      // Variables públicas
+      NEXT_PUBLIC_STOP_CLIENT_ID: process.env.NEXT_PUBLIC_STOP_CLIENT_ID || 'NO DEFINIDO',
+      NEXT_PUBLIC_YOYO_CLIENT_ID: process.env.NEXT_PUBLIC_YOYO_CLIENT_ID || 'NO DEFINIDO',
+      // URLs
+      NEXT_PUBLIC_AUTH_BASE_URL: process.env.NEXT_PUBLIC_AUTH_BASE_URL || 'NO DEFINIDO',
+      NEXT_PUBLIC_AUTH_TOKEN_PATH: process.env.NEXT_PUBLIC_AUTH_TOKEN_PATH || 'NO DEFINIDO'
+    };
+    
+    console.log('🔍 DEBUG - Variables de entorno disponibles:', envDebug);
+    
     // Definir las credenciales según el proveedor
     let clientId, clientSecret, authBaseUrl, authTokenPath;
     
@@ -51,8 +67,21 @@ export async function POST(request) {
     // Verificar que tenemos las credenciales
     if (!clientId || !clientSecret) {
       console.error(`⚠️ ERROR: Credenciales de ${provider.toUpperCase()} no configuradas`);
+      
+      // Mensaje de error detallado para depuración
       return NextResponse.json(
-        { error: `Credenciales de ${provider.toUpperCase()} no configuradas en el servidor` },
+        { 
+          error: `Credenciales de ${provider.toUpperCase()} no configuradas en el servidor`,
+          debug: {
+            faltantes: {
+              clientId: !clientId ? `${provider.toUpperCase()}_CLIENT_ID` : null,
+              clientSecret: !clientSecret ? `${provider.toUpperCase()}_CLIENT_SECRET` : null
+            },
+            variablesDisponibles: Object.keys(process.env)
+              .filter(key => !key.includes('SECRET') && !key.includes('KEY')) // Filtrar secretos por seguridad
+              .sort()
+          }
+        },
         { status: 500 }
       );
     }
