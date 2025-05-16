@@ -1,0 +1,109 @@
+import { NextResponse } from 'next/server';
+
+/**
+ * Genera un token Basic Auth en formato Base64
+ * @param {string} clientId - ID del cliente
+ * @param {string} clientSecret - Secreto del cliente
+ * @returns {string} Token en formato Base64
+ */
+const generateBase64Token = (clientId, clientSecret) => {
+  if (!clientId || !clientSecret) {
+    console.error('⚠️ ERROR: clientId o clientSecret faltantes', { clientId, clientSecret });
+    return '';
+  }
+  
+  // En el servidor (Node.js)
+  return Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+};
+
+/**
+ * API endpoint para obtener tokens de autenticación
+ * Este endpoint se comunica con el servicio de autenticación
+ * y devuelve un token de acceso utilizando las credenciales almacenadas
+ * en variables de entorno del servidor
+ */
+export async function POST(request) {
+  try {
+    const { provider } = await request.json();
+    
+    if (!provider || !['yoyo', 'stop'].includes(provider)) {
+      return NextResponse.json(
+        { error: 'Provider inválido. Debe ser "yoyo" o "stop"' },
+        { status: 400 }
+      );
+    }
+    
+    // Definir las credenciales según el proveedor
+    let clientId, clientSecret, authBaseUrl, authTokenPath;
+    
+    if (provider === 'yoyo') {
+      clientId = process.env.YOYO_CLIENT_ID;
+      clientSecret = process.env.YOYO_CLIENT_SECRET;
+    } else { // stop
+      clientId = process.env.STOP_CLIENT_ID;
+      clientSecret = process.env.STOP_CLIENT_SECRET;
+    }
+    
+    // Obtener URLs de autenticación (estas aún pueden ser públicas)
+    authBaseUrl = process.env.NEXT_PUBLIC_AUTH_BASE_URL || 'https://auth.leancore.co';
+    authTokenPath = process.env.NEXT_PUBLIC_AUTH_TOKEN_PATH || '/oauth2/token';
+    
+    // Verificar que tenemos las credenciales
+    if (!clientId || !clientSecret) {
+      console.error(`⚠️ ERROR: Credenciales de ${provider.toUpperCase()} no configuradas`);
+      return NextResponse.json(
+        { error: `Credenciales de ${provider.toUpperCase()} no configuradas en el servidor` },
+        { status: 500 }
+      );
+    }
+
+    const url = `${authBaseUrl}${authTokenPath}`;
+    console.log(`🔐 Intentando obtener token ${provider.toUpperCase()} con URL:`, url);
+    
+    // Generar token Base64 dinámicamente
+    const base64Token = generateBase64Token(clientId, clientSecret);
+    
+    // Usar exactamente el mismo formato que antes
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Authorization': `Basic ${base64Token}`
+      },
+      body: 'grant_type=client_credentials'
+    });
+    
+    if (!response.ok) {
+      const errorData = await response.text();
+      console.error('❌ Error en la respuesta:', {
+        status: response.status,
+        statusText: response.statusText,
+        data: errorData
+      });
+      return NextResponse.json(
+        { error: `Error ${response.status}: ${errorData}` },
+        { status: response.status }
+      );
+    }
+    
+    const data = await response.json();
+    console.log(`✅ Respuesta exitosa de token ${provider.toUpperCase()}:`, {
+      status: response.status,
+      tokenReceived: !!data.access_token,
+      expiresIn: data.expires_in
+    });
+
+    // Enviamos el token y tiempo de expiración al cliente
+    return NextResponse.json({
+      access_token: data.access_token,
+      expires_in: data.expires_in
+    });
+    
+  } catch (error) {
+    console.error(`❌ Error al obtener token:`, error);
+    return NextResponse.json(
+      { error: error.message || 'Error interno del servidor' },
+      { status: 500 }
+    );
+  }
+} 

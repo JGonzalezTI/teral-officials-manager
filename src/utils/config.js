@@ -15,12 +15,10 @@ const checkEnvVars = () => {
     
     // Verificar YOYO
     if (!process.env.NEXT_PUBLIC_YOYO_CLIENT_ID) missingVars.push('NEXT_PUBLIC_YOYO_CLIENT_ID');
-    if (!process.env.NEXT_PUBLIC_YOYO_CLIENT_SECRET) missingVars.push('NEXT_PUBLIC_YOYO_CLIENT_SECRET');
     if (!process.env.NEXT_PUBLIC_YOYO_FINANCIAL_ENTITY_ID) missingVars.push('NEXT_PUBLIC_YOYO_FINANCIAL_ENTITY_ID');
     
     // Verificar STOP
     if (!process.env.NEXT_PUBLIC_STOP_CLIENT_ID) missingVars.push('NEXT_PUBLIC_STOP_CLIENT_ID');
-    if (!process.env.NEXT_PUBLIC_STOP_CLIENT_SECRET) missingVars.push('NEXT_PUBLIC_STOP_CLIENT_SECRET');
     if (!process.env.NEXT_PUBLIC_STOP_FINANCIAL_ENTITY_ID) missingVars.push('NEXT_PUBLIC_STOP_FINANCIAL_ENTITY_ID');
     
     // Verificar endpoints
@@ -38,14 +36,12 @@ checkEnvVars();
 // Configuración para YOYO
 export const YOYO_CONFIG = {
   CLIENT_ID: process.env.NEXT_PUBLIC_YOYO_CLIENT_ID || '',
-  CLIENT_SECRET: process.env.NEXT_PUBLIC_YOYO_CLIENT_SECRET || '',
   FINANCIAL_ENTITY_ID: process.env.NEXT_PUBLIC_YOYO_FINANCIAL_ENTITY_ID || '',
 };
 
 // Configuración para STOP
 export const STOP_CONFIG = {
   CLIENT_ID: process.env.NEXT_PUBLIC_STOP_CLIENT_ID || '',
-  CLIENT_SECRET: process.env.NEXT_PUBLIC_STOP_CLIENT_SECRET || '',
   FINANCIAL_ENTITY_ID: process.env.NEXT_PUBLIC_STOP_FINANCIAL_ENTITY_ID || '',
 };
 

@@ -24,32 +24,49 @@ const generateBase64Token = (clientId, clientSecret) => {
 };
 
 /**
+ * Determina si el token de YOYO necesita ser renovado
+ * @returns {boolean} true si el token no existe o está expirado
+ */
+export const needsYoyoTokenRenewal = () => {
+  const token = localStorage.getItem('yoyoToken');
+  const expiration = localStorage.getItem('yoyoTokenExpiration');
+  
+  if (!token || !expiration) return true;
+  
+  // Renovar si queda menos de 5 minutos de validez
+  return parseInt(expiration) - Date.now() < 5 * 60 * 1000;
+};
+
+/**
+ * Determina si el token de STOP necesita ser renovado
+ * @returns {boolean} true si el token no existe o está expirado
+ */
+export const needsStopTokenRenewal = () => {
+  const token = localStorage.getItem('stopToken');
+  const expiration = localStorage.getItem('stopTokenExpiration');
+  
+  if (!token || !expiration) return true;
+  
+  // Renovar si queda menos de 5 minutos de validez
+  return parseInt(expiration) - Date.now() < 5 * 60 * 1000;
+};
+
+/**
  * Obtiene un token de autenticación para el servicio YOYO
+ * usando el endpoint seguro del servidor
  * @returns {Promise<string>} El token de acceso
  */
 export const getYoyoToken = async () => {
   try {
-    // Verificar que tenemos las credenciales
-    if (!YOYO_CONFIG.CLIENT_ID || !YOYO_CONFIG.CLIENT_SECRET) {
-      console.error('⚠️ ERROR: Credenciales de YOYO no configuradas', YOYO_CONFIG);
-      throw new Error('Credenciales de YOYO no configuradas en variables de entorno');
-    }
-
-    const url = `${API_ENDPOINTS.AUTH_BASE_URL}${API_ENDPOINTS.AUTH_TOKEN_PATH}`;
-    console.log('🔐 Intentando obtener token YOYO con URL:', url);
+    console.log('🔐 Intentando obtener token YOYO a través del servidor');
     
-    // Generar token Base64 dinámicamente
-    const base64Token = generateBase64Token(YOYO_CONFIG.CLIENT_ID, YOYO_CONFIG.CLIENT_SECRET);
-    console.log('🔑 Token Base64 generado:', base64Token ? 'OK' : 'ERROR');
-    
-    // Usar exactamente el mismo formato que en curl (que sabemos que funciona)
-    const response = await fetch(url, {
+    // Usar el nuevo endpoint del servidor para obtener el token
+    const response = await fetch('/api/auth/token', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Authorization': `Basic ${base64Token}`
+        'Content-Type': 'application/json'
       },
-      body: 'grant_type=client_credentials'
+      body: JSON.stringify({ provider: 'yoyo' })
     });
     
     if (!response.ok) {
@@ -57,8 +74,7 @@ export const getYoyoToken = async () => {
       console.error('❌ Error en la respuesta:', {
         status: response.status,
         statusText: response.statusText,
-        data: errorData,
-        headers: Object.fromEntries([...response.headers.entries()])
+        data: errorData
       });
       throw new Error(`Error ${response.status}: ${errorData}`);
     }
@@ -86,34 +102,20 @@ export const getYoyoToken = async () => {
 
 /**
  * Obtiene un token de autenticación para el servicio STOP
+ * usando el endpoint seguro del servidor
  * @returns {Promise<string>} El token de acceso
  */
 export const getStopToken = async () => {
   try {
-    // Verificar que tenemos las credenciales
-    if (!STOP_CONFIG.CLIENT_ID || !STOP_CONFIG.CLIENT_SECRET) {
-      console.error('⚠️ ERROR: Credenciales de STOP no configuradas', STOP_CONFIG);
-      throw new Error('Credenciales de STOP no configuradas en variables de entorno');
-    }
-
-    const url = `${API_ENDPOINTS.AUTH_BASE_URL}${API_ENDPOINTS.AUTH_TOKEN_PATH}`;
-    console.log('🔐 Intentando obtener token STOP con URL:', url);
+    console.log('🔐 Intentando obtener token STOP a través del servidor');
     
-    // Generar token Base64 dinámicamente
-    const base64Token = generateBase64Token(STOP_CONFIG.CLIENT_ID, STOP_CONFIG.CLIENT_SECRET);
-    console.log('🔑 STOP config:', {
-      clientId: STOP_CONFIG.CLIENT_ID ? 'OK' : 'ERROR',
-      base64Token: base64Token ? 'OK' : 'ERROR'
-    });
-    
-    // Usar exactamente el mismo formato que en curl (que sabemos que funciona)
-    const response = await fetch(url, {
+    // Usar el nuevo endpoint del servidor para obtener el token
+    const response = await fetch('/api/auth/token', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Authorization': `Basic ${base64Token}`
+        'Content-Type': 'application/json'
       },
-      body: 'grant_type=client_credentials'
+      body: JSON.stringify({ provider: 'stop' })
     });
     
     if (!response.ok) {
@@ -121,8 +123,7 @@ export const getStopToken = async () => {
       console.error('❌ Error en la respuesta:', {
         status: response.status,
         statusText: response.statusText,
-        data: errorData,
-        headers: Object.fromEntries([...response.headers.entries()])
+        data: errorData
       });
       throw new Error(`Error ${response.status}: ${errorData}`);
     }
@@ -146,26 +147,6 @@ export const getStopToken = async () => {
     console.error('❌ Error al obtener token STOP:', error);
     throw error;
   }
-};
-
-/**
- * Verifica si se necesita renovar el token de YOYO
- * @returns {boolean} True si se necesita renovar
- */
-export const needsYoyoTokenRenewal = () => {
-  const expiration = localStorage.getItem('yoyoTokenExpiration');
-  // Renovar si no hay token o si faltan menos de 5 minutos para que expire
-  return !expiration || parseInt(expiration) - Date.now() < 5 * 60 * 1000;
-};
-
-/**
- * Verifica si se necesita renovar el token de STOP
- * @returns {boolean} True si se necesita renovar
- */
-export const needsStopTokenRenewal = () => {
-  const expiration = localStorage.getItem('stopTokenExpiration');
-  // Renovar si no hay token o si faltan menos de 5 minutos para que expire
-  return !expiration || parseInt(expiration) - Date.now() < 5 * 60 * 1000;
 };
 
 /**

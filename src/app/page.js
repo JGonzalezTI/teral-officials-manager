@@ -572,7 +572,12 @@ export default function Home() {
   const handleSaveUser = async () => {
     try {
       // Validaciones de campos
-      const requiredFields = ['name', 'phone', 'cc', 'password', 'cedula'];
+      const requiredFields = ['name', 'phone', 'cc', 'cedula'];
+      // Para creación, la contraseña es requerida
+      if (mode === 'create') {
+        requiredFields.push('password');
+      }
+      
       const missingFields = requiredFields.filter(field => {
         return !editedUser[field] || editedUser[field].trim() === '';
       });
@@ -597,16 +602,21 @@ export default function Home() {
         name: editedUser.name,
         phone: editedUser.phone,
         cedula: editedUser.cedula,
-        cc: editedUser.cc,
-        password: editedUser.password === 'xxxx' ? '' : editedUser.password
+        cc: editedUser.cc
       };
+      
+      // Solo añadir la contraseña si no es 'xxxx' y no está vacía
+      if (mode === 'create' || (editedUser.password !== 'xxxx' && editedUser.password.trim() !== '')) {
+        userData.password = editedUser.password;
+        console.log('✅ Se enviará nueva contraseña:', userData.password);
+      }
 
       // Enviar log de intento de guardado
       sendLogToCloudWatch('SAVE_USER_ATTEMPT', { 
         mode: mode,
         userData: {
           ...userData,
-          password: '***REDACTED***' // No incluir la contraseña real en los logs
+          password: userData.password ? '***REDACTED***' : 'NO CHANGE'
         },
         timestamp: new Date().toISOString()
       });
@@ -740,7 +750,8 @@ export default function Home() {
 
   // Componente de botón de ayuda compartido para ambas vistas
   const HelpButton = () => (
-    <Button
+    <Box
+      component="button"
       sx={{
         position: 'absolute',
         top: 16,
@@ -748,19 +759,21 @@ export default function Home() {
         color: 'text.secondary',
         fontSize: '0.85rem',
         minWidth: 'unset',
-        padding: 0,
+        padding: '8px 12px',
         background: 'none',
-        boxShadow: 'none',
-        textTransform: 'none',
+        border: 'none',
+        borderRadius: '4px',
         zIndex: 1000, // Asegurar que esté siempre por encima
+        cursor: 'pointer',
+        transition: 'all 0.2s',
         '&:hover': {
-          background: 'none',
+          background: 'rgba(0,0,0,0.05)',
           color: 'text.primary'
         }
       }}
     >
       ⓘ ayuda
-    </Button>
+    </Box>
   );
 
   if (!isAuthenticated) {
@@ -923,7 +936,8 @@ export default function Home() {
           <HelpButton />
           
           {/* Botón para cerrar sesión */}
-          <Button
+          <Box
+            component="button"
             onClick={handleLogout}
             sx={{
               position: 'absolute',
@@ -932,19 +946,21 @@ export default function Home() {
               color: 'text.secondary',
               fontSize: '0.85rem',
               minWidth: 'unset',
-              padding: 0,
+              padding: '8px 12px',
               background: 'none',
-              boxShadow: 'none',
-              textTransform: 'none',
+              border: 'none',
+              borderRadius: '4px',
               zIndex: 1000,
+              cursor: 'pointer',
+              transition: 'all 0.2s',
               '&:hover': {
-                background: 'none',
+                background: 'rgba(0,0,0,0.05)',
                 color: 'text.primary'
               }
             }}
           >
             ← salir
-          </Button>
+          </Box>
           
           {loadingTokens ? (
             <Box sx={{ textAlign: 'center' }}>
@@ -1134,17 +1150,28 @@ export default function Home() {
                       </Box>
                       
                       <Box sx={{ textAlign: 'right', mt: 4 }}>
-                        <Typography 
-                          variant="body2" 
+                        <Box 
+                          component="button"
+                          onClick={handleStartEdit}
                           sx={{ 
                             display: 'inline-block',
                             color: 'text.primary',
-                            cursor: 'pointer'
+                            cursor: 'pointer',
+                            padding: '8px 12px',
+                            background: 'none',
+                            border: 'none',
+                            borderRadius: '4px',
+                            fontSize: 'inherit',
+                            fontFamily: 'inherit',
+                            textAlign: 'center',
+                            transition: 'all 0.2s',
+                            '&:hover': {
+                              background: 'rgba(0,0,0,0.05)'
+                            }
                           }}
-                          onClick={handleStartEdit}
                         >
                           /editar
-                        </Typography>
+                        </Box>
                       </Box>
                     </Box>
                   ) : (
@@ -1158,17 +1185,28 @@ export default function Home() {
                       
                       {message.includes('no encontrado') && (
                         <Box sx={{ mt: 3 }}>
-                          <Typography 
-                            variant="body2" 
+                          <Box 
+                            component="button"
+                            onClick={handleStartCreate}
                             sx={{ 
                               display: 'inline-block',
                               color: 'text.primary',
-                              cursor: 'pointer'
+                              cursor: 'pointer',
+                              padding: '8px 12px',
+                              background: 'none',
+                              border: 'none',
+                              borderRadius: '4px',
+                              fontSize: 'inherit',
+                              fontFamily: 'inherit',
+                              textAlign: 'center',
+                              transition: 'all 0.2s',
+                              '&:hover': {
+                                background: 'rgba(0,0,0,0.05)'
+                              }
                             }}
-                            onClick={handleStartCreate}
                           >
                             +crear usuario
-                          </Typography>
+                          </Box>
                         </Box>
                       )}
                     </Box>
@@ -1178,7 +1216,19 @@ export default function Home() {
               
               {/* Formulario de edición/creación */}
               {(mode === 'edit' || mode === 'create') && editedUser && (
-                <Box sx={{ width: '100%', textAlign: 'left' }}>
+                <Box 
+                  component="form" 
+                  sx={{ width: '100%', textAlign: 'left' }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!loading) {
+                      handleSaveUser();
+                    }
+                  }}
+                >
+                  {/* Botón de submit oculto para permitir envío con Enter */}
+                  <button type="submit" style={{ display: 'none' }} />
+
                   {/* Cédula (mostrada en ambos modos, pero no editable) */}
                   <Box sx={{ mb: 3 }}>
                     <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
@@ -1243,21 +1293,55 @@ export default function Home() {
                     <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
                       Celular
                     </Typography>
-                    <input 
-                      value={editedUser.phone}
-                      onChange={(e) => handleFieldChange('phone', e.target.value)}
-                      style={{ 
-                        width: '100%', 
-                        borderTop: 'none',
-                        borderLeft: 'none',
-                        borderRight: 'none',
-                        borderBottom: '1px solid #ccc',
-                        padding: '0 0 4px 0',
-                        fontSize: '1rem',
-                        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-                        outline: 'none'
+                    <Box sx={{ 
+                      display: 'flex', 
+                      alignItems: 'center',
+                      borderBottom: '1px solid #ccc'
+                    }}>
+                      <Typography 
+                        variant="body1" 
+                        sx={{ 
+                          color: 'text.secondary',
+                          mr: 0.5,
+                          py: '0 0 4px 0',
+                        }}
+                      >
+                        +57
+                      </Typography>
+                      <input 
+                        value={editedUser.phone.startsWith('+57') 
+                          ? editedUser.phone.substring(3) // Si ya tiene +57, quitar ese prefijo
+                          : editedUser.phone.startsWith('+') 
+                            ? editedUser.phone.substring(1) // Si tiene otro prefijo, quitar el +
+                            : editedUser.phone // Si no tiene prefijo, usar tal cual
+                        }
+                        onChange={(e) => {
+                          // Solo permitimos números y validamos el input
+                          const rawValue = e.target.value.replace(/[^\d]/g, ''); // Solo dígitos
+                          handleFieldChange('phone', rawValue); // Guardamos sin el prefijo +57
+                        }}
+                        placeholder="Número sin prefijo"
+                        style={{ 
+                          flexGrow: 1,
+                          border: 'none',
+                          padding: '0 0 4px 0',
+                          fontSize: '1rem',
+                          fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+                          outline: 'none'
+                        }}
+                      />
+                    </Box>
+                    <Typography 
+                      variant="caption" 
+                      sx={{ 
+                        color: 'text.secondary', 
+                        display: 'block', 
+                        mt: 0.5,
+                        fontSize: '0.7rem'
                       }}
-                    />
+                    >
+                      El prefijo +57 se añadirá automáticamente
+                    </Typography>
                   </Box>
                   
                   {/* Código Tienda */}
@@ -1308,29 +1392,57 @@ export default function Home() {
                   
                   {/* Botones de acción */}
                   <Box sx={{ textAlign: 'right', mt: 4, display: 'flex', justifyContent: 'flex-end', gap: 3 }}>
-                    <Typography 
-                      variant="body2" 
+                    <Box 
+                      component="button"
+                      onClick={handleCancel}
                       sx={{ 
                         display: 'inline-block',
                         color: 'text.secondary',
-                        cursor: 'pointer'
+                        cursor: 'pointer',
+                        padding: '8px 12px',
+                        background: 'none',
+                        border: 'none',
+                        borderRadius: '4px',
+                        fontSize: 'inherit',
+                        fontFamily: 'inherit',
+                        textAlign: 'center',
+                        transition: 'all 0.2s',
+                        '&:hover': {
+                          background: 'rgba(0,0,0,0.05)'
+                        }
                       }}
-                      onClick={handleCancel}
                     >
                       cancelar
-                    </Typography>
+                    </Box>
                     
                     {mode === 'edit' ? (
-                      <Typography
-                        variant="body2" 
+                      <Box
+                        component="button"
+                        type="submit"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          if (!loading) {
+                            handleSaveUser();
+                          }
+                        }}
                         sx={{ 
-                          display: 'inline-block',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
                           color: loading ? 'text.disabled' : 'text.primary',
                           cursor: loading ? 'default' : 'pointer',
-                          display: 'flex',
-                          alignItems: 'center'
+                          padding: '8px 12px',
+                          background: 'none',
+                          border: 'none', 
+                          borderRadius: '4px',
+                          fontSize: 'inherit',
+                          fontFamily: 'inherit',
+                          textAlign: 'center',
+                          transition: 'all 0.2s',
+                          '&:hover': !loading ? {
+                            background: 'rgba(0,0,0,0.05)'
+                          } : {}
                         }}
-                        onClick={!loading ? handleSaveUser : undefined}
                       >
                         {loading ? (
                           <>
@@ -1342,18 +1454,35 @@ export default function Home() {
                             ? '* cambiar contraseña' 
                             : '↓ guardar'
                         )}
-                      </Typography>
+                      </Box>
                     ) : (
-                      <Typography
-                        variant="body2" 
+                      <Box
+                        component="button"
+                        type="submit"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          if (!loading) {
+                            handleSaveUser();
+                          }
+                        }}
                         sx={{ 
-                          display: 'inline-block',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
                           color: loading ? 'text.disabled' : 'text.primary',
                           cursor: loading ? 'default' : 'pointer',
-                          display: 'flex',
-                          alignItems: 'center'
+                          padding: '8px 12px',
+                          background: 'none',
+                          border: 'none',
+                          borderRadius: '4px',
+                          fontSize: 'inherit',
+                          fontFamily: 'inherit',
+                          textAlign: 'center',
+                          transition: 'all 0.2s',
+                          '&:hover': !loading ? {
+                            background: 'rgba(0,0,0,0.05)'
+                          } : {}
                         }}
-                        onClick={!loading ? handleSaveUser : undefined}
                       >
                         {loading ? (
                           <>
@@ -1363,7 +1492,7 @@ export default function Home() {
                         ) : (
                           '@ crear'
                         )}
-                      </Typography>
+                      </Box>
                     )}
                   </Box>
                 </Box>

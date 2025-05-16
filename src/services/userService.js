@@ -199,35 +199,68 @@ export const findStopUser = async (idNumber) => {
  */
 export const updateUserBranch = async (idNumber, branchOffice, company) => {
   try {
+    console.log('🔍 Iniciando actualización de sucursal para usuario:', { idNumber, branchOffice, company });
+    
     let token;
     let financialEntityId;
 
-    if (company === 'YOYO') {
+    if (company === 'YOYO' || company === 'Yoyo') {
+      console.log('📡 Obteniendo token para YOYO...');
       token = await getValidYoyoToken();
       financialEntityId = YOYO_CONFIG.FINANCIAL_ENTITY_ID;
+      console.log('🔑 Token YOYO obtenido, longitud:', token?.length || 0);
     } else {
+      console.log('📡 Obteniendo token para STOP...');
       token = await getValidStopToken();
       financialEntityId = STOP_CONFIG.FINANCIAL_ENTITY_ID;
+      console.log('🔑 Token STOP obtenido, longitud:', token?.length || 0);
     }
 
-    const response = await axios.post(
-      `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.UPDATE_BRANCH}`,
-      {
-        financial_entity_id: financialEntityId,
-        cedula: idNumber,
-        cc: branchOffice.padStart(4, '0') // Asegura que tenga 4 dígitos
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      }
-    );
+    // Preparamos el payload según el formato que funciona en Postman
+    const apiData = {
+      financial_entity_id: financialEntityId,
+      cedula: idNumber,
+      cc: branchOffice // Enviar tal cual, sin formatear
+    };
+    
+    const apiUrl = `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.UPDATE_BRANCH}`;
+    console.log('📤 Enviando solicitud de actualización de sucursal:', {
+      url: apiUrl,
+      method: 'POST',
+      data: apiData
+    });
 
-    return response.data;
+    try {
+      const response = await axios.post(
+        apiUrl,
+        apiData,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          timeout: 10000
+        }
+      );
+
+      console.log('✅ Sucursal actualizada exitosamente:', {
+        status: response.status,
+        statusText: response.statusText,
+        data: response.data
+      });
+
+      return response.data;
+    } catch (axiosError) {
+      console.error('❌ Error de axios al actualizar sucursal:', {
+        message: axiosError.message,
+        status: axiosError.response?.status,
+        data: axiosError.response?.data
+      });
+      
+      throw axiosError;
+    }
   } catch (error) {
-    console.error(`Error al actualizar la sede del usuario:`, error);
+    console.error('❌ Error general al actualizar la sede del usuario:', error.message);
     throw error;
   }
 };
@@ -268,53 +301,117 @@ export const createUser = async (userData, company) => {
     let financialEntityId;
 
     if (company === 'Yoyo') {
+      console.log('📡 Obteniendo token para YOYO...');
       token = await getValidYoyoToken();
       financialEntityId = YOYO_CONFIG.FINANCIAL_ENTITY_ID;
+      console.log('🔑 Token YOYO obtenido, longitud:', token?.length || 0);
+      console.log('🏢 YOYO Financial Entity ID:', financialEntityId);
     } else {
+      console.log('📡 Obteniendo token para STOP...');
       token = await getValidStopToken();
       financialEntityId = STOP_CONFIG.FINANCIAL_ENTITY_ID;
+      console.log('🔑 Token STOP obtenido, longitud:', token?.length || 0);
+      console.log('🏢 STOP Financial Entity ID:', financialEntityId);
     }
 
     if (!token) {
       throw new Error(`No se pudo obtener un token válido para ${company}`);
     }
 
-    // Preparar datos para la API
+    // Asegurar que el teléfono tenga el prefijo +57
+    let formattedPhone = userData.phone;
+    if (!formattedPhone.startsWith('+57')) {
+      // Si ya tiene un + al inicio, reemplazarlo
+      if (formattedPhone.startsWith('+')) {
+        formattedPhone = '+57' + formattedPhone.substring(1);
+      } else {
+        // Si no tiene ningún prefijo, agregar +57
+        formattedPhone = '+57' + formattedPhone;
+      }
+    }
+    
+    console.log('📱 Número de teléfono formateado:', {
+      original: userData.phone,
+      formatted: formattedPhone
+    });
+
+    // Preparar datos para la API - Usando EXACTAMENTE la estructura que funciona en Postman
+    // IMPORTANTE: enviar branch_office como string sin formatear (no usar padStart)
     const apiData = {
       financial_entity_id: financialEntityId,
       name: userData.name,
-      phone: userData.phone,
+      phone: formattedPhone, // Usar el teléfono formateado con +57
       cedula: userData.cedula,
-      role: 'premium/ecosystem_fintech:analyst', // Rol por defecto
-      branch_office: userData.cc.padStart(4, '0'), // Asegurar que tenga 4 dígitos, igual que en updateUserBranch
+      role: 'analyst',
+      branch_office: userData.cc, // Enviar tal cual, sin padStart
       password: userData.password
     };
 
+    // Mostrar exactamente lo que estamos enviando
+    const apiUrl = `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.CREATE_USER}`;
     console.log('📤 Enviando solicitud de creación:', {
-      endpoint: `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.CREATE_USER}`,
-      data: { ...apiData, password: '***OCULTA***' }
-    });
-
-    const response = await axios.post(
-      `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.CREATE_USER}`,
-      apiData,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        timeout: 10000 // 10 segundos de timeout
+      url: apiUrl,
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ****',
+        'Content-Type': 'application/json'
       }
-    );
-
-    console.log('✅ Usuario creado exitosamente:', {
-      status: response.status,
-      data: response.data
     });
+    
+    console.log('📦 Payload exacto:', JSON.stringify(apiData, null, 2));
 
-    return response.data;
+    try {
+      const response = await axios.post(
+        apiUrl,
+        apiData,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          timeout: 10000 // 10 segundos de timeout
+        }
+      );
+
+      console.log('✅ Usuario creado exitosamente:', {
+        status: response.status,
+        statusText: response.statusText,
+        data: response.data
+      });
+
+      return response.data;
+    } catch (axiosError) {
+      // Extraer más información de la respuesta de error
+      const errorResponse = axiosError.response || {};
+      
+      console.error('❌ Error de axios al crear usuario:', {
+        message: axiosError.message,
+        status: errorResponse.status,
+        statusText: errorResponse.statusText,
+        data: errorResponse.data,
+        headers: errorResponse.headers,
+        config: {
+          url: axiosError.config?.url,
+          method: axiosError.config?.method,
+          data: axiosError.config?.data, // Mostrar los datos enviados
+          headers: {
+            ...axiosError.config?.headers,
+            Authorization: 'Bearer ****' // Ocultar token real
+          }
+        }
+      });
+      
+      // Recomendación basada en el error
+      if (errorResponse.status === 400) {
+        console.error('⚠️ Posible problema con el formato de los datos enviados. Verifica la estructura requerida por el API.');
+      } else if (errorResponse.status === 401 || errorResponse.status === 403) {
+        console.error('⚠️ Posible problema con la autenticación o autorización. Verifica el token y los permisos.');
+      }
+      
+      throw axiosError;
+    }
   } catch (error) {
-    console.error('❌ Error al crear usuario:', error);
+    console.error('❌ Error general al crear usuario:', error.message);
     throw error;
   }
 };
@@ -335,7 +432,7 @@ export const updateUser = async (userData, company) => {
     console.log('🔍 Iniciando actualización de usuario:', { userData, company });
     
     // Validar que todos los campos requeridos estén presentes
-    const requiredFields = ['name', 'phone', 'cedula', 'cc', 'password'];
+    const requiredFields = ['name', 'phone', 'cedula', 'cc'];
     const missingFields = requiredFields.filter(field => !userData[field]);
     
     if (missingFields.length > 0) {
@@ -355,35 +452,136 @@ export const updateUser = async (userData, company) => {
     let financialEntityId;
 
     if (company === 'Yoyo') {
+      console.log('📡 Obteniendo token para YOYO...');
       token = await getValidYoyoToken();
       financialEntityId = YOYO_CONFIG.FINANCIAL_ENTITY_ID;
+      console.log('🔑 Token YOYO obtenido, longitud:', token?.length || 0);
+      console.log('🏢 YOYO Financial Entity ID:', financialEntityId);
     } else {
+      console.log('📡 Obteniendo token para STOP...');
       token = await getValidStopToken();
       financialEntityId = STOP_CONFIG.FINANCIAL_ENTITY_ID;
+      console.log('🔑 Token STOP obtenido, longitud:', token?.length || 0);
+      console.log('🏢 STOP Financial Entity ID:', financialEntityId);
     }
 
     if (!token) {
       throw new Error(`No se pudo obtener un token válido para ${company}`);
     }
 
-    // Preparar datos para la API
-    const apiData = {
-      financial_entity_id: financialEntityId,
-      name: userData.name,
-      phone: userData.phone,
-      cedula: userData.cedula,
-      role: 'premium/ecosystem_fintech:analyst', // Rol por defecto
-      branch_office: userData.cc.padStart(4, '0'), // Asegurar que tenga 4 dígitos, igual que en updateUserBranch
-      password: userData.password
-    };
-
-    console.log('📤 Enviando solicitud de actualización:', {
-      endpoint: `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.UPDATE_USER}`,
-      data: { ...apiData, password: '***OCULTA***' }
+    // Asegurar que el teléfono tenga el prefijo +57
+    let formattedPhone = userData.phone;
+    if (!formattedPhone.startsWith('+57')) {
+      // Si ya tiene un + al inicio, reemplazarlo
+      if (formattedPhone.startsWith('+')) {
+        formattedPhone = '+57' + formattedPhone.substring(1);
+      } else {
+        // Si no tiene ningún prefijo, agregar +57
+        formattedPhone = '+57' + formattedPhone;
+      }
+    }
+    
+    console.log('📱 Número de teléfono formateado:', {
+      original: userData.phone,
+      formatted: formattedPhone
     });
 
+    // Verificar si es un cambio de contraseña
+    const isPasswordChange = !!userData.password;
+
+    // Si es un cambio de contraseña, el formato necesita ser diferente
+    if (isPasswordChange) {
+      // Para cambio de contraseña, usar este formato
+      const apiData = {
+        email: `${userData.cedula}@stopyoyo.com.co`,
+        password: userData.password
+      };
+
+      // URL exacta para el cambio de contraseña
+      const passwordChangeUrl = 'https://api.fintech-middleware.leancore.co/change-custom-password';
+
+      console.log('🔐 Enviando solicitud de cambio de contraseña:', {
+        url: passwordChangeUrl,
+        method: 'POST',
+        email: apiData.email,
+        password: '****',
+        empresa: company
+      });
+
+      try {
+        const response = await axios.post(
+          passwordChangeUrl,
+          apiData,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            },
+            timeout: 10000
+          }
+        );
+
+        // Verificar respuesta - debe ser { "ok": true }
+        if (!response.data || response.data.ok !== true) {
+          console.error('❌ Respuesta inesperada al cambiar contraseña:', response.data);
+          throw new Error('Respuesta inesperada al cambiar contraseña');
+        }
+
+        console.log('✅ Contraseña actualizada exitosamente:', {
+          status: response.status,
+          statusText: response.statusText,
+          data: response.data
+        });
+
+        // Actualizar datos de usuario normalmente como segunda operación
+        await updateUserData(userData, token, financialEntityId, formattedPhone);
+
+        return response.data;
+      } catch (passwordError) {
+        console.error('❌ Error al actualizar contraseña:', {
+          message: passwordError.message,
+          status: passwordError.response?.status,
+          data: passwordError.response?.data,
+          url: passwordChangeUrl
+        });
+        throw new Error(`Error al cambiar contraseña: ${passwordError.message}`);
+      }
+    } else {
+      // Si no es cambio de contraseña, solo actualizar datos de usuario
+      return await updateUserData(userData, token, financialEntityId, formattedPhone);
+    }
+  } catch (error) {
+    console.error('❌ Error general al actualizar usuario:', error.message);
+    throw error;
+  }
+};
+
+// Función auxiliar para actualizar datos del usuario
+const updateUserData = async (userData, token, financialEntityId, formattedPhone) => {
+  const apiData = {
+    financial_entity_id: financialEntityId,
+    name: userData.name,
+    phone: formattedPhone, // Usar el teléfono formateado con +57
+    cedula: userData.cedula,
+    role: 'analyst',
+    branch_office: userData.cc // Enviar tal cual, sin padStart
+  };
+
+  const apiUrl = `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.UPDATE_USER}`;
+  console.log('📤 Enviando solicitud de actualización de datos:', {
+    url: apiUrl,
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ****',
+      'Content-Type': 'application/json'
+    }
+  });
+  
+  console.log('📦 Payload exacto:', JSON.stringify(apiData, null, 2));
+
+  try {
     const response = await axios.post(
-      `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.UPDATE_USER}`,
+      apiUrl,
       apiData,
       {
         headers: {
@@ -394,14 +592,19 @@ export const updateUser = async (userData, company) => {
       }
     );
 
-    console.log('✅ Usuario actualizado exitosamente:', {
+    console.log('✅ Datos de usuario actualizados exitosamente:', {
       status: response.status,
+      statusText: response.statusText,
       data: response.data
     });
 
     return response.data;
-  } catch (error) {
-    console.error('❌ Error al actualizar usuario:', error);
-    throw error;
+  } catch (axiosError) {
+    console.error('❌ Error al actualizar datos de usuario:', {
+      message: axiosError.message,
+      status: axiosError.response?.status,
+      data: axiosError.response?.data
+    });
+    throw axiosError;
   }
 }; 
