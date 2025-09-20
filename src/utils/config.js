@@ -1,60 +1,214 @@
-// Función para verificar y obtener variables de entorno requeridas
-const getRequiredEnvVar = (name) => {
-  const value = process.env[name];
-  if (!value) {
-    console.error(`❌ Variable de entorno requerida no encontrada: ${name}`);
-  }
-  return value || '';
+/**
+ * Configuración del sistema de gestión de funcionarios
+ */
+
+// URLs de la API
+export const API_CONFIG = {
+  // URL base de la API (puede ser configurada via variable de entorno)
+  baseURL: process.env.NEXT_PUBLIC_API_BASE_URL || 'https://api.fintech-middleware.leancore.co',
+  
+  // Endpoints disponibles
+  endpoints: {
+    createOfficial: '/add-app-official-account',
+    updatePassword: '/change-custom-password',
+    deleteOfficial: '/delete-app-official-account', // Preparado para cuando esté disponible
+    listOfficials: '/list-app-officials', // Preparado para cuando esté disponible
+    updateOfficial: '/update-app-official-account' // Preparado para cuando esté disponible
+  },
+  
+  // Timeout para las peticiones (en milisegundos)
+  timeout: 10000
 };
 
-// Función para verificar variables de entorno en el cliente
-const checkEnvVars = () => {
-  if (typeof window !== 'undefined') {
-    // Solo ejecutar en el lado del cliente
-    const missingVars = [];
-    
-    // Verificar YOYO
-    if (!process.env.NEXT_PUBLIC_YOYO_CLIENT_ID) missingVars.push('NEXT_PUBLIC_YOYO_CLIENT_ID');
-    if (!process.env.NEXT_PUBLIC_YOYO_FINANCIAL_ENTITY_ID) missingVars.push('NEXT_PUBLIC_YOYO_FINANCIAL_ENTITY_ID');
-    
-    // Verificar STOP
-    if (!process.env.NEXT_PUBLIC_STOP_CLIENT_ID) missingVars.push('NEXT_PUBLIC_STOP_CLIENT_ID');
-    if (!process.env.NEXT_PUBLIC_STOP_FINANCIAL_ENTITY_ID) missingVars.push('NEXT_PUBLIC_STOP_FINANCIAL_ENTITY_ID');
-    
-    // Verificar endpoints
-    if (!process.env.NEXT_PUBLIC_AUTH_BASE_URL) missingVars.push('NEXT_PUBLIC_AUTH_BASE_URL');
-    
-    if (missingVars.length > 0) {
-      console.error('❌ Variables de entorno faltantes:', missingVars.join(', '));
+// Configuración de autenticación OAuth2
+export const AUTH_CONFIG = {
+  // URL base del servidor de autenticación
+  baseURL: process.env.NEXT_PUBLIC_AUTH_URL || 'https://auth.leancore.co',
+  
+  // Endpoints de autenticación
+  endpoints: {
+    token: '/oauth2/token'
+  },
+  
+  // Credenciales OAuth2 (deben configurarse en variables de entorno)
+  credentials: {
+    clientId: process.env.NEXT_PUBLIC_USER_SUP_ADMIN || 'your_client_id',
+    clientSecret: process.env.NEXT_PUBLIC_KEY_SUP_ADMIN || 'your_client_secret'
+  },
+  
+  // Timeout para peticiones de autenticación
+  timeout: 10000
+};
+
+// IDs de las entidades financieras
+export const FINANCIAL_ENTITIES = {
+  STOP: '713bf1d6-9e5d-4b48-b211-7bc5ec736130',
+  YOYO: 'f0f6b280-b6f8-4b2c-ba3c-0ead0c15590e'
+};
+
+// Configuración de la aplicación
+export const APP_CONFIG = {
+  // Duración de la sesión en milisegundos (24 horas)
+  sessionDuration: 24 * 60 * 60 * 1000,
+  
+  // Tiempo de inactividad antes de cerrar sesión (30 minutos)
+  inactivityTimeout: 30 * 60 * 1000,
+  
+  // Intervalo para verificar la sesión (1 minuto)
+  sessionCheckInterval: 60 * 1000,
+  
+  // Configuración de notificaciones
+  notifications: {
+    defaultDuration: 6000, // 6 segundos
+    successDuration: 4000, // 4 segundos
+    errorDuration: 8000, // 8 segundos
+  },
+  
+  // Configuración de paginación
+  pagination: {
+    defaultPageSize: 10,
+    pageSizeOptions: [5, 10, 25, 50]
+  },
+  
+  // Configuración de validaciones
+  validation: {
+    name: {
+      minLength: 2,
+      maxLength: 100
+    },
+    cedula: {
+      minLength: 6,
+      maxLength: 12
+    },
+    phone: {
+      length: 10 // Sin contar el +57
+    },
+    branchOffice: {
+      length: 3
+    },
+    password: {
+      minLength: 6,
+      maxLength: 50
     }
   }
 };
 
-// Ejecutar la verificación
-checkEnvVars();
-
-// Configuración para YOYO
-export const YOYO_CONFIG = {
-  CLIENT_ID: process.env.NEXT_PUBLIC_YOYO_CLIENT_ID || '',
-  FINANCIAL_ENTITY_ID: process.env.NEXT_PUBLIC_YOYO_FINANCIAL_ENTITY_ID || '',
-};
-
-// Configuración para STOP
-export const STOP_CONFIG = {
-  CLIENT_ID: process.env.NEXT_PUBLIC_STOP_CLIENT_ID || '',
-  FINANCIAL_ENTITY_ID: process.env.NEXT_PUBLIC_STOP_FINANCIAL_ENTITY_ID || '',
-};
-
-// URLs de API
-export const API_ENDPOINTS = {
-  // URL para autenticación
-  AUTH_BASE_URL: process.env.NEXT_PUBLIC_AUTH_BASE_URL || 'https://auth.leancore.co',
-  AUTH_TOKEN_PATH: process.env.NEXT_PUBLIC_AUTH_TOKEN_PATH || '/oauth2/token',
+// Configuración de la convención de emails
+export const EMAIL_CONFIG = {
+  domain: '@stopyoyo.com.co',
   
-  // URL para operaciones de usuario
-  API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || 'https://api.leancore.co',
-  FIND_USER: process.env.NEXT_PUBLIC_FIND_USER_ENDPOINT || '/find-app-account',
-  UPDATE_BRANCH: process.env.NEXT_PUBLIC_UPDATE_BRANCH_ENDPOINT || '/update-branch-for-app-account',
-  CREATE_USER: process.env.NEXT_PUBLIC_CREATE_USER_ENDPOINT || '/add-app-official-account',
-  UPDATE_USER: process.env.NEXT_PUBLIC_UPDATE_USER_ENDPOINT || '/update-app-official-account',
-}; 
+  /**
+   * Genera un email basado en la cédula
+   * @param {string} cedula - Número de cédula
+   * @returns {string} - Email generado
+   */
+  generateEmail: (cedula) => {
+    if (!cedula) return '';
+    const cleanCedula = cedula.replace(/\D/g, '');
+    return `${cleanCedula}@stopyoyo.com.co`;
+  }
+};
+
+// Configuración de formato de teléfonos
+export const PHONE_CONFIG = {
+  defaultCountryCode: '+57',
+  
+  /**
+   * Formatea un número de teléfono
+   * @param {string} phone - Número de teléfono
+   * @returns {string} - Teléfono formateado
+   */
+  formatPhone: (phone) => {
+    if (!phone) return '';
+    
+    // Remover espacios y caracteres especiales
+    const cleanPhone = phone.replace(/[\s\-\(\)]/g, '');
+    
+    // Si ya tiene +57, devolverlo tal como está
+    if (cleanPhone.startsWith('+57')) {
+      return cleanPhone;
+    }
+    
+    // Si tiene + pero no +57, reemplazar
+    if (cleanPhone.startsWith('+')) {
+      return '+57' + cleanPhone.substring(1);
+    }
+    
+    // Si no tiene prefijo, agregar +57
+    return '+57' + cleanPhone;
+  },
+  
+  /**
+   * Formatea un teléfono para mostrar
+   * @param {string} phone - Teléfono a formatear
+   * @returns {string} - Teléfono formateado para mostrar
+   */
+  formatPhoneForDisplay: (phone) => {
+    if (!phone) return '';
+    
+    const cleanPhone = phone.replace(/\D/g, '');
+    
+    if (cleanPhone.startsWith('57') && cleanPhone.length === 12) {
+      // Formato: +57 (XXX) XXX-XXXX
+      const areaCode = cleanPhone.substring(2, 5);
+      const firstPart = cleanPhone.substring(5, 8);
+      const secondPart = cleanPhone.substring(8);
+      return `+57 (${areaCode}) ${firstPart}-${secondPart}`;
+    }
+    
+    return phone;
+  }
+};
+
+// Configuración de roles y permisos
+export const ROLES = {
+  ADMIN: 'admin',
+  MANAGER: 'manager',
+  ANALYST: 'analyst'
+};
+
+export const PERMISSIONS = {
+  READ: 'read',
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  MANAGE_USERS: 'manage_users'
+};
+
+// Configuración de empresas
+export const COMPANIES = {
+  STOP: {
+    id: '713bf1d6-9e5d-4b48-b211-7bc5ec736130',
+    name: 'STOP',
+    displayName: 'STOP',
+    color: '#dc004e'
+  },
+  YOYO: {
+    id: 'f0f6b280-b6f8-4b2c-ba3c-0ead0c15590e',
+    name: 'YOYO',
+    displayName: 'YOYO',
+    color: '#000000'
+  }
+};
+
+// Mensajes de error comunes
+export const ERROR_MESSAGES = {
+  NETWORK_ERROR: 'Error de conexión. Verifica tu conexión a internet.',
+  UNAUTHORIZED: 'Error de autenticación. Verifica tus credenciales.',
+  FORBIDDEN: 'No tienes permisos para realizar esta acción.',
+  NOT_FOUND: 'No se encontró el recurso solicitado.',
+  VALIDATION_ERROR: 'Los datos enviados no son válidos.',
+  SERVER_ERROR: 'Error interno del servidor. Intenta más tarde.',
+  TIMEOUT_ERROR: 'La operación tardó demasiado. Intenta nuevamente.',
+  UNKNOWN_ERROR: 'Error desconocido. Contacta al administrador.'
+};
+
+// Mensajes de éxito comunes
+export const SUCCESS_MESSAGES = {
+  CREATED: 'Funcionario creado exitosamente',
+  UPDATED: 'Funcionario actualizado exitosamente',
+  DELETED: 'Funcionario eliminado exitosamente',
+  PASSWORD_UPDATED: 'Contraseña actualizada exitosamente',
+  LOGIN_SUCCESS: 'Inicio de sesión exitoso',
+  LOGOUT_SUCCESS: 'Sesión cerrada exitosamente'
+};

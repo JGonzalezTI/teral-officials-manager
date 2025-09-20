@@ -1,172 +1,260 @@
 import axios from 'axios';
-import { API_ENDPOINTS, YOYO_CONFIG, STOP_CONFIG } from '../utils/config';
 
 /**
- * Genera un token Basic Auth en formato Base64
- * @param {string} clientId - ID del cliente
- * @param {string} clientSecret - Secreto del cliente
- * @returns {string} Token en formato Base64
+ * Servicio de autenticación OAuth2 para obtener tokens de acceso
  */
-const generateBase64Token = (clientId, clientSecret) => {
-  if (!clientId || !clientSecret) {
-    console.error('⚠️ ERROR: clientId o clientSecret faltantes', { clientId, clientSecret });
-    return '';
-  }
 
-  // En el navegador
-  if (typeof window !== 'undefined') {
-    return window.btoa(`${clientId}:${clientSecret}`);
-  }
-  // En el servidor (Node.js)
-  else {
-    return Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
-  }
+// Configuración de autenticación
+const AUTH_CONFIG = {
+  baseURL: process.env.NEXT_PUBLIC_AUTH_URL || 'https://auth.leancore.co',
+  endpoints: {
+    token: '/oauth2/token'
+  },
+  credentials: {
+    clientId: process.env.NEXT_PUBLIC_USER_SUP_ADMIN || 'your_client_id',
+    clientSecret: process.env.NEXT_PUBLIC_KEY_SUP_ADMIN || 'your_client_secret'
+  },
+  timeout: 10000
+};
+
+// Cache de tokens para evitar llamadas innecesarias
+let tokenCache = {
+  token: null,
+  expiresAt: null,
+  isRefreshing: false
 };
 
 /**
- * Determina si el token de YOYO necesita ser renovado
- * @returns {boolean} true si el token no existe o está expirado
+ * Obtiene un token de acceso válido
+ * @returns {Promise<string>} - Token de acceso
  */
-export const needsYoyoTokenRenewal = () => {
-  const token = localStorage.getItem('yoyoToken');
-  const expiration = localStorage.getItem('yoyoTokenExpiration');
-  
-  if (!token || !expiration) return true;
-  
-  // Renovar si queda menos de 5 minutos de validez
-  return parseInt(expiration) - Date.now() < 5 * 60 * 1000;
-};
-
-/**
- * Determina si el token de STOP necesita ser renovado
- * @returns {boolean} true si el token no existe o está expirado
- */
-export const needsStopTokenRenewal = () => {
-  const token = localStorage.getItem('stopToken');
-  const expiration = localStorage.getItem('stopTokenExpiration');
-  
-  if (!token || !expiration) return true;
-  
-  // Renovar si queda menos de 5 minutos de validez
-  return parseInt(expiration) - Date.now() < 5 * 60 * 1000;
-};
-
-/**
- * Obtiene un token de autenticación para el servicio YOYO
- * usando el endpoint seguro del servidor
- * @returns {Promise<string>} El token de acceso
- */
-export const getYoyoToken = async () => {
+export const getValidToken = async () => {
   try {
-    console.log('🔐 Intentando obtener token YOYO a través del servidor');
-    
-    // Usar el nuevo endpoint del servidor para obtener el token
-    const response = await fetch('/api/auth/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ provider: 'yoyo' })
-    });
-    
-    if (!response.ok) {
-      const errorData = await response.text();
-      console.error('❌ Error en la respuesta:', {
-        status: response.status,
-        statusText: response.statusText,
-        data: errorData
-      });
-      throw new Error(`Error ${response.status}: ${errorData}`);
+    // Verificar si tenemos un token válido en cache
+    if (tokenCache.token && tokenCache.expiresAt && Date.now() < tokenCache.expiresAt) {
+      console.log('✅ Usando token en cache');
+      return tokenCache.token;
     }
-    
-    const data = await response.json();
-    console.log('✅ Respuesta exitosa de token YOYO:', {
-      status: response.status,
-      tokenReceived: !!data.access_token,
-      expiresIn: data.expires_in
+
+    // Si ya estamos refrescando, esperar a que termine
+    if (tokenCache.isRefreshing) {
+      console.log('⏳ Esperando refresco de token...');
+      return await waitForTokenRefresh();
+    }
+
+    // Marcar como refrescando
+    tokenCache.isRefreshing = true;
+
+    console.log('🔑 Obteniendo nuevo token OAuth2...');
+
+    const response = await axios.post(
+      `${AUTH_CONFIG.baseURL}${AUTH_CONFIG.endpoints.token}`,
+      {
+        client_id: AUTH_CONFIG.credentials.clientId,
+        client_secret: AUTH_CONFIG.credentials.clientSecret
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        timeout: AUTH_CONFIG.timeout
+      }
+    );
+
+    if (!response.data || !response.data.access_token) {
+      throw new Error('Respuesta de token inválida: no se recibió access_token');
+    }
+
+    const { access_token, expires_in, token_type } = response.data;
+
+    // Calcular tiempo de expiración (con margen de 5 minutos)
+    const expiresInMs = (expires_in - 300) * 1000; // Restar 5 minutos de margen
+    const expiresAt = Date.now() + expiresInMs;
+
+    // Actualizar cache
+    tokenCache = {
+      token: access_token,
+      expiresAt,
+      isRefreshing: false
+    };
+
+    console.log('✅ Token OAuth2 obtenido exitosamente:', {
+      tokenType,
+      expiresIn: expires_in,
+      expiresAt: new Date(expiresAt).toISOString()
     });
 
-    if (data && data.access_token) {
-      // Guardar el token en localStorage
-      localStorage.setItem('yoyoToken', data.access_token);
-      localStorage.setItem('yoyoTokenExpiration', Date.now() + (data.expires_in * 1000));
-      return data.access_token;
+    return access_token;
+
+  } catch (error) {
+    // Marcar como no refrescando en caso de error
+    tokenCache.isRefreshing = false;
+    
+    console.error('❌ Error obteniendo token OAuth2:', error);
+    
+    let errorMessage = 'Error desconocido al obtener token';
+    
+    if (error.response) {
+      const status = error.response.status;
+      const data = error.response.data;
+      
+      switch (status) {
+        case 400:
+          errorMessage = 'Credenciales OAuth2 inválidas. Verifica client_id y client_secret.';
+          break;
+        case 401:
+          errorMessage = 'Credenciales OAuth2 incorrectas.';
+          break;
+        case 403:
+          errorMessage = 'Acceso denegado. Verifica los permisos de las credenciales.';
+          break;
+        case 429:
+          errorMessage = 'Límite de solicitudes excedido. Intenta más tarde.';
+          break;
+        case 500:
+          errorMessage = 'Error interno del servidor de autenticación.';
+          break;
+        default:
+          errorMessage = `Error del servidor de autenticación (${status}): ${data?.error || data?.message || 'Error desconocido'}`;
+      }
+    } else if (error.request) {
+      errorMessage = 'Error de conexión con el servidor de autenticación. Verifica tu conexión a internet.';
+    } else {
+      errorMessage = error.message;
+    }
+
+    throw new Error(errorMessage);
+  }
+};
+
+/**
+ * Espera a que termine el refresco de token
+ * @returns {Promise<string>} - Token de acceso
+ */
+const waitForTokenRefresh = async () => {
+  const maxWaitTime = 30000; // 30 segundos máximo
+  const checkInterval = 100; // Verificar cada 100ms
+  let waitTime = 0;
+
+  while (tokenCache.isRefreshing && waitTime < maxWaitTime) {
+    await new Promise(resolve => setTimeout(resolve, checkInterval));
+    waitTime += checkInterval;
+  }
+
+  if (tokenCache.isRefreshing) {
+    throw new Error('Timeout esperando refresco de token');
+  }
+
+  if (tokenCache.token && tokenCache.expiresAt && Date.now() < tokenCache.expiresAt) {
+    return tokenCache.token;
+  }
+
+  throw new Error('Token no disponible después del refresco');
+};
+
+/**
+ * Limpia el cache de tokens
+ */
+export const clearTokenCache = () => {
+  tokenCache = {
+    token: null,
+    expiresAt: null,
+    isRefreshing: false
+  };
+  console.log('🗑️ Cache de tokens limpiado');
+};
+
+/**
+ * Verifica si hay un token válido en cache
+ * @returns {boolean} - True si hay un token válido
+ */
+export const hasValidToken = () => {
+  return tokenCache.token && tokenCache.expiresAt && Date.now() < tokenCache.expiresAt;
+};
+
+/**
+ * Obtiene información del token actual
+ * @returns {Object} - Información del token
+ */
+export const getTokenInfo = () => {
+  if (!tokenCache.token) {
+    return { hasToken: false };
+  }
+
+  const isExpired = tokenCache.expiresAt && Date.now() >= tokenCache.expiresAt;
+  const timeUntilExpiry = tokenCache.expiresAt ? Math.max(0, tokenCache.expiresAt - Date.now()) : null;
+
+  return {
+    hasToken: true,
+    isExpired,
+    expiresAt: tokenCache.expiresAt ? new Date(tokenCache.expiresAt).toISOString() : null,
+    timeUntilExpiryMs: timeUntilExpiry,
+    timeUntilExpiryMinutes: timeUntilExpiry ? Math.floor(timeUntilExpiry / (60 * 1000)) : null
+  };
+};
+
+/**
+ * Hace una petición autenticada con token automático
+ * @param {Object} requestConfig - Configuración de la petición axios
+ * @returns {Promise<Object>} - Respuesta de la petición
+ */
+export const makeAuthenticatedRequest = async (requestConfig) => {
+  try {
+    const token = await getValidToken();
+    
+    const config = {
+      ...requestConfig,
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        ...requestConfig.headers
+      }
+    };
+
+    console.log('📤 Haciendo petición autenticada:', {
+      method: config.method || 'GET',
+      url: config.url,
+      hasToken: !!token
+    });
+
+    const response = await axios(config);
+    
+    console.log('✅ Petición autenticada exitosa:', {
+      status: response.status,
+      url: config.url
+    });
+
+    return response;
+
+  } catch (error) {
+    console.error('❌ Error en petición autenticada:', error);
+    
+    // Si el error es 401, limpiar cache y reintentar una vez
+    if (error.response && error.response.status === 401) {
+      console.log('🔄 Token expirado, limpiando cache y reintentando...');
+      clearTokenCache();
+      
+      try {
+        const newToken = await getValidToken();
+        const retryConfig = {
+          ...requestConfig,
+          headers: {
+            'Authorization': `Bearer ${newToken}`,
+            'Content-Type': 'application/json',
+            ...requestConfig.headers
+          }
+        };
+        
+        return await axios(retryConfig);
+      } catch (retryError) {
+        console.error('❌ Error en reintento de petición autenticada:', retryError);
+        throw retryError;
+      }
     }
     
-    throw new Error('No se recibió un token válido de YOYO');
-  } catch (error) {
-    console.error('❌ Error al obtener token YOYO:', error);
     throw error;
   }
 };
 
-/**
- * Obtiene un token de autenticación para el servicio STOP
- * usando el endpoint seguro del servidor
- * @returns {Promise<string>} El token de acceso
- */
-export const getStopToken = async () => {
-  try {
-    console.log('🔐 Intentando obtener token STOP a través del servidor');
-    
-    // Usar el nuevo endpoint del servidor para obtener el token
-    const response = await fetch('/api/auth/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ provider: 'stop' })
-    });
-    
-    if (!response.ok) {
-      const errorData = await response.text();
-      console.error('❌ Error en la respuesta:', {
-        status: response.status,
-        statusText: response.statusText,
-        data: errorData
-      });
-      throw new Error(`Error ${response.status}: ${errorData}`);
-    }
-    
-    const data = await response.json();
-    console.log('✅ Respuesta exitosa de token STOP:', {
-      status: response.status,
-      tokenReceived: !!data.access_token,
-      expiresIn: data.expires_in
-    });
-
-    if (data && data.access_token) {
-      // Guardar el token en localStorage
-      localStorage.setItem('stopToken', data.access_token);
-      localStorage.setItem('stopTokenExpiration', Date.now() + (data.expires_in * 1000));
-      return data.access_token;
-    }
-    
-    throw new Error('No se recibió un token válido de STOP');
-  } catch (error) {
-    console.error('❌ Error al obtener token STOP:', error);
-    throw error;
-  }
-};
-
-/**
- * Obtiene un token válido para YOYO, renovándolo si es necesario
- * @returns {Promise<string>} El token de acceso
- */
-export const getValidYoyoToken = async () => {
-  if (needsYoyoTokenRenewal()) {
-    return getYoyoToken();
-  }
-  return localStorage.getItem('yoyoToken');
-};
-
-/**
- * Obtiene un token válido para STOP, renovándolo si es necesario
- * @returns {Promise<string>} El token de acceso
- */
-export const getValidStopToken = async () => {
-  if (needsStopTokenRenewal()) {
-    return getStopToken();
-  }
-  return localStorage.getItem('stopToken');
-}; 
+// Exportar configuración para uso en otros servicios
+export { AUTH_CONFIG };

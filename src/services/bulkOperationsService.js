@@ -1,0 +1,417 @@
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
+import { createOfficial, deleteOfficial, generateEmail } from './officialsService';
+import { validateOfficialData } from '../utils/validations';
+
+/**
+ * Servicio para operaciones masivas de funcionarios
+ */
+
+// Configuración del formato Excel
+const EXCEL_CONFIG = {
+  headers: [
+    'Nombre',
+    'Cédula', 
+    'Teléfono',
+    'Empresa',
+    'Código Tienda',
+    'Contraseña',
+    'Email Generado'
+  ],
+  requiredColumns: ['Nombre', 'Cédula', 'Teléfono', 'Empresa', 'Código Tienda', 'Contraseña'],
+  columnMapping: {
+    'Nombre': 'name',
+    'Cédula': 'cedula',
+    'Teléfono': 'phone',
+    'Empresa': 'company',
+    'Código Tienda': 'branchOffice',
+    'Contraseña': 'password'
+  }
+};
+
+/**
+ * Procesa un archivo Excel y extrae los datos de funcionarios
+ * @param {File} file - Archivo Excel subido
+ * @returns {Promise<Object>} - Datos procesados con validaciones
+ */
+export const processExcelFile = async (file) => {
+  try {
+    console.log('📊 Procesando archivo Excel:', file.name);
+
+    const data = await file.arrayBuffer();
+    const workbook = XLSX.read(data, { type: 'array' });
+    const sheetName = workbook.SheetNames[0];
+    const worksheet = workbook.Sheets[sheetName];
+    
+    // Convertir a JSON
+    const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+    
+    if (jsonData.length < 2) {
+      throw new Error('El archivo Excel debe tener al menos una fila de datos (sin contar encabezados)');
+    }
+
+    // Obtener encabezados (primera fila)
+    const headers = jsonData[0].map(h => h ? h.toString().trim() : '');
+    
+    // Validar que estén todos los encabezados requeridos
+    const missingHeaders = EXCEL_CONFIG.requiredColumns.filter(
+      required => !headers.some(header => 
+        header.toLowerCase().includes(required.toLowerCase()) ||
+        EXCEL_CONFIG.columnMapping[required].toLowerCase().includes(header.toLowerCase())
+      )
+    );
+
+    if (missingHeaders.length > 0) {
+      throw new Error(`Faltan las siguientes columnas requeridas: ${missingHeaders.join(', ')}`);
+    }
+
+    // Crear mapeo de columnas
+    const columnMap = {};
+    headers.forEach((header, index) => {
+      const normalizedHeader = header.toLowerCase().trim();
+      
+      // Buscar coincidencia con columnas requeridas
+      for (const [excelCol, dataField] of Object.entries(EXCEL_CONFIG.columnMapping)) {
+        if (normalizedHeader.includes(excelCol.toLowerCase()) || 
+            normalizedHeader.includes(dataField.toLowerCase())) {
+          columnMap[dataField] = index;
+          break;
+        }
+      }
+    });
+
+    // Procesar filas de datos
+    const officials = [];
+    const errors = [];
+    
+    for (let i = 1; i < jsonData.length; i++) {
+      const row = jsonData[i];
+      const rowNumber = i + 1;
+      
+      try {
+        // Extraer datos de la fila
+        const officialData = {
+          name: row[columnMap.name] ? row[columnMap.name].toString().trim() : '',
+          cedula: row[columnMap.cedula] ? row[columnMap.cedula].toString().trim() : '',
+          phone: row[columnMap.phone] ? row[columnMap.phone].toString().trim() : '',
+          company: row[columnMap.company] ? row[columnMap.company].toString().trim() : '',
+          branchOffice: row[columnMap.branchOffice] ? row[columnMap.branchOffice].toString().trim() : '',
+          password: row[columnMap.password] ? row[columnMap.password].toString().trim() : ''
+        };
+
+        // Validar datos
+        const validation = validateOfficialData(officialData);
+        
+        if (validation.isValid) {
+          // Agregar email generado
+          officialData.email = generateEmail(officialData.cedula);
+          officials.push({
+            ...validation.cleanData,
+            email: officialData.email,
+            rowNumber
+          });
+        } else {
+          errors.push({
+            rowNumber,
+            errors: validation.errors,
+            data: officialData
+          });
+        }
+      } catch (error) {
+        errors.push({
+          rowNumber,
+          errors: { general: `Error procesando fila: ${error.message}` },
+          data: row
+        });
+      }
+    }
+
+    console.log('✅ Archivo Excel procesado:', {
+      totalRows: jsonData.length - 1,
+      validOfficials: officials.length,
+      errors: errors.length
+    });
+
+    return {
+      success: true,
+      officials,
+      errors,
+      summary: {
+        totalRows: jsonData.length - 1,
+        validRows: officials.length,
+        errorRows: errors.length,
+        headers
+      }
+    };
+
+  } catch (error) {
+    console.error('❌ Error procesando archivo Excel:', error);
+    throw new Error(`Error procesando archivo Excel: ${error.message}`);
+  }
+};
+
+/**
+ * Crea funcionarios masivamente
+ * @param {Array} officials - Array de funcionarios validados
+ * @param {Function} onProgress - Callback para mostrar progreso
+ * @returns {Promise<Object>} - Resultado de la operación masiva
+ */
+export const createOfficialsBulk = async (officials, onProgress = null) => {
+  try {
+    console.log('🚀 Iniciando creación masiva de funcionarios:', officials.length);
+
+    const results = {
+      successful: [],
+      failed: [],
+      summary: {
+        total: officials.length,
+        successful: 0,
+        failed: 0
+      }
+    };
+
+    for (let i = 0; i < officials.length; i++) {
+      const official = officials[i];
+      
+      try {
+        // Mostrar progreso
+        if (onProgress) {
+          onProgress({
+            current: i + 1,
+            total: officials.length,
+            currentOfficial: official.name,
+            percentage: Math.round(((i + 1) / officials.length) * 100)
+          });
+        }
+
+        console.log(`📝 Creando funcionario ${i + 1}/${officials.length}:`, official.name);
+
+        const result = await createOfficial(official);
+        
+        results.successful.push({
+          ...official,
+          result
+        });
+
+        results.summary.successful++;
+
+      } catch (error) {
+        console.error(`❌ Error creando funcionario ${official.name}:`, error);
+        
+        results.failed.push({
+          ...official,
+          error: error.message
+        });
+
+        results.summary.failed++;
+      }
+
+      // Pequeña pausa entre operaciones para no sobrecargar la API
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    console.log('✅ Creación masiva completada:', results.summary);
+
+    return {
+      success: true,
+      results,
+      message: `Operación completada: ${results.summary.successful} exitosos, ${results.summary.failed} fallidos`
+    };
+
+  } catch (error) {
+    console.error('❌ Error en creación masiva:', error);
+    throw new Error(`Error en creación masiva: ${error.message}`);
+  }
+};
+
+/**
+ * Elimina funcionarios masivamente
+ * @param {Array} officials - Array de funcionarios a eliminar
+ * @param {Function} onProgress - Callback para mostrar progreso
+ * @returns {Promise<Object>} - Resultado de la operación masiva
+ */
+export const deleteOfficialsBulk = async (officials, onProgress = null) => {
+  try {
+    console.log('🗑️ Iniciando eliminación masiva de funcionarios:', officials.length);
+
+    const results = {
+      successful: [],
+      failed: [],
+      summary: {
+        total: officials.length,
+        successful: 0,
+        failed: 0
+      }
+    };
+
+    for (let i = 0; i < officials.length; i++) {
+      const official = officials[i];
+      
+      try {
+        // Mostrar progreso
+        if (onProgress) {
+          onProgress({
+            current: i + 1,
+            total: officials.length,
+            currentOfficial: official.name,
+            percentage: Math.round(((i + 1) / officials.length) * 100)
+          });
+        }
+
+        console.log(`🗑️ Eliminando funcionario ${i + 1}/${officials.length}:`, official.name);
+
+        const result = await deleteOfficial(official.cedula, official.company);
+        
+        results.successful.push({
+          ...official,
+          result
+        });
+
+        results.summary.successful++;
+
+      } catch (error) {
+        console.error(`❌ Error eliminando funcionario ${official.name}:`, error);
+        
+        results.failed.push({
+          ...official,
+          error: error.message
+        });
+
+        results.summary.failed++;
+      }
+
+      // Pequeña pausa entre operaciones
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    console.log('✅ Eliminación masiva completada:', results.summary);
+
+    return {
+      success: true,
+      results,
+      message: `Operación completada: ${results.summary.successful} exitosos, ${results.summary.failed} fallidos`
+    };
+
+  } catch (error) {
+    console.error('❌ Error en eliminación masiva:', error);
+    throw new Error(`Error en eliminación masiva: ${error.message}`);
+  }
+};
+
+/**
+ * Genera una plantilla de Excel para descarga
+ */
+export const downloadExcelTemplate = () => {
+  try {
+    // Crear datos de ejemplo
+    const sampleData = [
+      {
+        'Nombre': 'Juan Pérez García',
+        'Cédula': '1234567890',
+        'Teléfono': '3001234567',
+        'Empresa': 'STOP',
+        'Código Tienda': '001',
+        'Contraseña': 'password123',
+        'Email Generado': '1234567890@stopyoyo.com.co'
+      },
+      {
+        'Nombre': 'María López Rodríguez',
+        'Cédula': '0987654321',
+        'Teléfono': '3109876543',
+        'Empresa': 'YOYO',
+        'Código Tienda': '002',
+        'Contraseña': 'password456',
+        'Email Generado': '0987654321@stopyoyo.com.co'
+      }
+    ];
+
+    // Crear workbook
+    const workbook = XLSX.utils.book_new();
+    const worksheet = XLSX.utils.json_to_sheet(sampleData);
+
+    // Establecer ancho de columnas
+    const columnWidths = [
+      { wch: 25 }, // Nombre
+      { wch: 15 }, // Cédula
+      { wch: 15 }, // Teléfono
+      { wch: 10 }, // Empresa
+      { wch: 15 }, // Código Tienda
+      { wch: 20 }, // Contraseña
+      { wch: 30 }  // Email Generado
+    ];
+    worksheet['!cols'] = columnWidths;
+
+    // Agregar hoja al workbook
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Funcionarios');
+
+    // Generar archivo
+    const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+    // Descargar archivo
+    saveAs(blob, 'plantilla_funcionarios.xlsx');
+
+    console.log('📥 Plantilla de Excel descargada');
+
+  } catch (error) {
+    console.error('❌ Error generando plantilla Excel:', error);
+    throw new Error(`Error generando plantilla: ${error.message}`);
+  }
+};
+
+/**
+ * Exporta funcionarios a Excel
+ * @param {Array} officials - Array de funcionarios a exportar
+ * @param {string} filename - Nombre del archivo
+ */
+export const exportOfficialsToExcel = (officials, filename = 'funcionarios_export.xlsx') => {
+  try {
+    console.log('📤 Exportando funcionarios a Excel:', officials.length);
+
+    // Preparar datos para exportación
+    const exportData = officials.map(official => ({
+      'Nombre': official.name,
+      'Cédula': official.cedula,
+      'Teléfono': official.phone,
+      'Empresa': official.company,
+      'Código Tienda': official.branchOffice,
+      'Email': generateEmail(official.cedula),
+      'Fecha Creación': new Date().toISOString().split('T')[0]
+    }));
+
+    // Crear workbook
+    const workbook = XLSX.utils.book_new();
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+
+    // Establecer ancho de columnas
+    const columnWidths = [
+      { wch: 25 }, // Nombre
+      { wch: 15 }, // Cédula
+      { wch: 15 }, // Teléfono
+      { wch: 10 }, // Empresa
+      { wch: 15 }, // Código Tienda
+      { wch: 30 }, // Email
+      { wch: 15 }  // Fecha Creación
+    ];
+    worksheet['!cols'] = columnWidths;
+
+    // Agregar hoja al workbook
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Funcionarios');
+
+    // Generar archivo
+    const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+    // Descargar archivo
+    saveAs(blob, filename);
+
+    console.log('✅ Exportación completada');
+
+  } catch (error) {
+    console.error('❌ Error exportando a Excel:', error);
+    throw new Error(`Error exportando a Excel: ${error.message}`);
+  }
+};
+
+// Exportar configuración para uso en otros componentes
+export { EXCEL_CONFIG };
