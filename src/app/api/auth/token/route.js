@@ -1,134 +1,60 @@
 import { NextResponse } from 'next/server';
 
 /**
- * Genera un token Basic Auth en formato Base64
- * @param {string} clientId - ID del cliente
- * @param {string} clientSecret - Secreto del cliente
- * @returns {string} Token en formato Base64
- */
-const generateBase64Token = (clientId, clientSecret) => {
-  if (!clientId || !clientSecret) {
-    console.error('⚠️ ERROR: clientId o clientSecret faltantes', { clientId, clientSecret });
-    return '';
-  }
-  
-  // En el servidor (Node.js)
-  return Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
-};
-
-/**
- * API endpoint para obtener tokens de autenticación
- * Este endpoint se comunica con el servicio de autenticación
- * y devuelve un token de acceso utilizando las credenciales almacenadas
- * en variables de entorno del servidor
+ * API endpoint simplificado para obtener tokens de autenticación
+ * Usa las credenciales generales del servidor (USER_SUP_ADMIN y KEY_SUP_ADMIN)
  */
 export async function POST(request) {
   try {
-    const { provider } = await request.json();
+    console.log('🔐 Iniciando autenticación con credenciales generales');
     
-    if (!provider || !['yoyo', 'stop'].includes(provider)) {
-      return NextResponse.json(
-        { error: 'Provider inválido. Debe ser "yoyo" o "stop"' },
-        { status: 400 }
-      );
-    }
-    
-    // DEBUG: Mostrar las variables de entorno disponibles
-    const envDebug = {
-      STOP_CLIENT_ID: process.env.STOP_CLIENT_ID || 'NO DEFINIDO',
-      STOP_CLIENT_SECRET: process.env.STOP_CLIENT_SECRET || 'NO DEFINIDO',
-      YOYO_CLIENT_ID: process.env.YOYO_CLIENT_ID || 'NO DEFINIDO',
-      YOYO_CLIENT_SECRET: process.env.YOYO_CLIENT_SECRET || 'NO DEFINIDO',
-      // Variables públicas
-      NEXT_PUBLIC_STOP_CLIENT_ID: process.env.NEXT_PUBLIC_STOP_CLIENT_ID || 'NO DEFINIDO',
-      NEXT_PUBLIC_STOP_CLIENT_SECRET: process.env.NEXT_PUBLIC_STOP_CLIENT_SECRET || 'NO DEFINIDO',
-      NEXT_PUBLIC_YOYO_CLIENT_ID: process.env.NEXT_PUBLIC_YOYO_CLIENT_ID || 'NO DEFINIDO',
-      NEXT_PUBLIC_YOYO_CLIENT_SECRET: process.env.NEXT_PUBLIC_YOYO_CLIENT_SECRET || 'NO DEFINIDO',
-      // URLs
-      NEXT_PUBLIC_AUTH_BASE_URL: process.env.NEXT_PUBLIC_AUTH_BASE_URL || 'NO DEFINIDO',
-      NEXT_PUBLIC_AUTH_TOKEN_PATH: process.env.NEXT_PUBLIC_AUTH_TOKEN_PATH || 'NO DEFINIDO'
-    };
-    
-    console.log('🔍 DEBUG - Variables de entorno disponibles:', envDebug);
-    
-    // Contar cuántas variables hay en total
-    const totalVars = Object.keys(process.env).length;
-    // Listar las primeras 20 variables (sin mostrar valores sensibles)
-    const sampleVars = Object.keys(process.env).slice(0, 20).map(key => {
-      const value = key.includes('SECRET') || key.includes('KEY') || key.includes('PASSWORD') 
-        ? '********' 
-        : process.env[key];
-      return { key, value };
-    });
-    
-    console.log(`🔍 DEBUG - Total de variables de entorno: ${totalVars}. Muestra:`, sampleVars);
-    
-    // Definir las credenciales según el proveedor
-    let clientId, clientSecret, authBaseUrl, authTokenPath;
-    
-    if (provider === 'yoyo') {
-      clientId = process.env.YOYO_CLIENT_ID;
-      clientSecret = process.env.YOYO_CLIENT_SECRET;
-    } else { // stop
-      clientId = process.env.STOP_CLIENT_ID;
-      clientSecret = process.env.STOP_CLIENT_SECRET;
-      
-      console.log('🔍 DEBUG - Intentando credenciales STOP:', {
-        clientId: {
-          STOP_CLIENT_ID: process.env.STOP_CLIENT_ID || 'NO DEFINIDO',
-          NEXT_PUBLIC_STOP_CLIENT_ID: process.env.NEXT_PUBLIC_STOP_CLIENT_ID || 'NO DEFINIDO',
-          valorFinal: clientId || 'NO DEFINIDO'
-        },
-        clientSecret: clientSecret ? 'DEFINIDO' : 'NO DEFINIDO'
-      });
-    }
-    
-    // Obtener URLs de autenticación (estas aún pueden ser públicas)
-    authBaseUrl = process.env.NEXT_PUBLIC_AUTH_BASE_URL || 'https://auth.leancore.co';
-    authTokenPath = process.env.NEXT_PUBLIC_AUTH_TOKEN_PATH || '/oauth2/token';
+    // 🔒 Usar credenciales generales del servidor (más simple)
+    const clientId = process.env.USER_SUP_ADMIN;
+    const clientSecret = process.env.KEY_SUP_ADMIN;
+    const authBaseUrl = process.env.AUTH_URL || 'https://api.fintech-middleware.leancore.co';
+    const authTokenPath = '/oauth2/token';
     
     // Verificar que tenemos las credenciales
     if (!clientId || !clientSecret) {
-      console.error(`⚠️ ERROR: Credenciales de ${provider.toUpperCase()} no configuradas`);
+      console.error('⚠️ ERROR: Credenciales generales no configuradas');
+      console.error('🔍 Variables disponibles:', {
+        USER_SUP_ADMIN: clientId ? '***' : 'EMPTY',
+        KEY_SUP_ADMIN: clientSecret ? '***' : 'EMPTY',
+        AUTH_URL: authBaseUrl
+      });
       
-      // Mensaje de error detallado para depuración
-      return NextResponse.json(
+      const response = NextResponse.json(
         { 
-          error: `Credenciales de ${provider.toUpperCase()} no configuradas en el servidor`,
-          debug: {
-            faltantes: {
-              clientId: !clientId ? `${provider.toUpperCase()}_CLIENT_ID` : null,
-              clientSecret: !clientSecret ? `${provider.toUpperCase()}_CLIENT_SECRET` : null
-            },
-            variablesDisponibles: Object.keys(process.env)
-              .filter(key => !key.includes('SECRET') && !key.includes('KEY')) // Filtrar secretos por seguridad
-              .sort(),
-            totalVariables: totalVars,
-            tiposVariables: {
-              conNEXT_PUBLIC: Object.keys(process.env).filter(key => key.startsWith('NEXT_PUBLIC_')).length,
-              conSTOP: Object.keys(process.env).filter(key => key.includes('STOP')).length,
-              conYOYO: Object.keys(process.env).filter(key => key.includes('YOYO')).length,
-            }
-          }
+          error: 'Error de configuración del servidor',
+          message: 'Contacta al administrador del sistema'
         },
         { status: 500 }
       );
+      return response;
     }
 
     const url = `${authBaseUrl}${authTokenPath}`;
-    console.log(`🔐 Intentando obtener token ${provider.toUpperCase()} con URL:`, url);
+    console.log(`🌐 URL de autenticación:`, url);
+    console.log(`📝 Credenciales configuradas:`, {
+      clientId: clientId ? '***' : 'EMPTY',
+      clientSecret: clientSecret ? '***' : 'EMPTY'
+    });
     
-    // Generar token Base64 dinámicamente
-    const base64Token = generateBase64Token(clientId, clientSecret);
-    
-    // Usar exactamente el mismo formato que antes
+    // Hacer petición al servicio de autenticación
     const response = await fetch(url, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Authorization': `Basic ${base64Token}`
+        'Content-Type': 'application/json'
       },
-      body: 'grant_type=client_credentials'
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret
+      })
+    });
+    
+    console.log(`📥 Respuesta del servidor:`, {
+      status: response.status,
+      statusText: response.statusText
     });
     
     if (!response.ok) {
@@ -138,30 +64,41 @@ export async function POST(request) {
         statusText: response.statusText,
         data: errorData
       });
+      
       return NextResponse.json(
-        { error: `Error ${response.status}: ${errorData}` },
+        { 
+          error: `Error del servidor de autenticación (${response.status})`,
+          message: errorData || 'Error desconocido'
+        },
         { status: response.status }
       );
     }
     
     const data = await response.json();
-    console.log(`✅ Respuesta exitosa de token ${provider.toUpperCase()}:`, {
+    console.log(`✅ Token obtenido exitosamente:`, {
       status: response.status,
       tokenReceived: !!data.access_token,
-      expiresIn: data.expires_in
+      expiresIn: data.expires_in,
+      tokenType: data.token_type
     });
 
-    // Enviamos el token y tiempo de expiración al cliente
+    // Devolver el token al cliente
     return NextResponse.json({
       access_token: data.access_token,
-      expires_in: data.expires_in
+      expires_in: data.expires_in,
+      token_type: data.token_type
     });
     
   } catch (error) {
     console.error(`❌ Error al obtener token:`, error);
-    return NextResponse.json(
-      { error: error.message || 'Error interno del servidor' },
+    
+    const errorResponse = NextResponse.json(
+      { 
+        error: 'Error interno del servidor',
+        message: error.message || 'Error desconocido'
+      },
       { status: 500 }
     );
+    return errorResponse;
   }
-} 
+}

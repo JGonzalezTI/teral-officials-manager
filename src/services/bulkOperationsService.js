@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { createOfficial, deleteOfficial, generateEmail } from './officialsService';
 import { validateOfficialData } from '../utils/validations';
+import { getFinancialEntityByInternalCode } from './mongoService';
 
 /**
  * Servicio para operaciones masivas de funcionarios
@@ -13,18 +14,16 @@ const EXCEL_CONFIG = {
     'Nombre',
     'Cédula', 
     'Teléfono',
-    'Empresa',
     'Código Tienda',
     'Contraseña',
     'Email Generado'
   ],
-  requiredColumns: ['Nombre', 'Cédula', 'Teléfono', 'Empresa', 'Código Tienda', 'Contraseña'],
+  requiredColumns: ['Nombre', 'Cédula', 'Teléfono', 'Código Tienda', 'Contraseña'],
   columnMapping: {
     'Nombre': 'name',
     'Cédula': 'cedula',
     'Teléfono': 'phone',
-    'Empresa': 'company',
-    'Código Tienda': 'branchOffice',
+    'Código Tienda': 'codigo_tienda',
     'Contraseña': 'password'
   }
 };
@@ -67,6 +66,8 @@ export const processExcelFile = async (file) => {
 
     // Crear mapeo de columnas
     const columnMap = {};
+    console.log('📋 Headers encontrados:', headers);
+    
     headers.forEach((header, index) => {
       const normalizedHeader = header.toLowerCase().trim();
       
@@ -75,10 +76,13 @@ export const processExcelFile = async (file) => {
         if (normalizedHeader.includes(excelCol.toLowerCase()) || 
             normalizedHeader.includes(dataField.toLowerCase())) {
           columnMap[dataField] = index;
+          console.log(`✅ Mapeado: "${header}" (índice ${index}) → ${dataField}`);
           break;
         }
       }
     });
+    
+    console.log('🗺️ Mapeo de columnas:', columnMap);
 
     // Procesar filas de datos
     const officials = [];
@@ -88,16 +92,25 @@ export const processExcelFile = async (file) => {
       const row = jsonData[i];
       const rowNumber = i + 1;
       
+      // Verificar si la fila está vacía (todos los campos requeridos están vacíos)
+      const isRowEmpty = !row[columnMap.name] && !row[columnMap.cedula] && !row[columnMap.phone];
+      
+      if (isRowEmpty) {
+        console.log(`⏭️ Saltando fila ${rowNumber}: fila vacía`);
+        continue; // Saltar filas vacías
+      }
+      
       try {
         // Extraer datos de la fila
         const officialData = {
           name: row[columnMap.name] ? row[columnMap.name].toString().trim() : '',
           cedula: row[columnMap.cedula] ? row[columnMap.cedula].toString().trim() : '',
           phone: row[columnMap.phone] ? row[columnMap.phone].toString().trim() : '',
-          company: row[columnMap.company] ? row[columnMap.company].toString().trim() : '',
-          branchOffice: row[columnMap.branchOffice] ? row[columnMap.branchOffice].toString().trim() : '',
+          codigo_tienda: row[columnMap.codigo_tienda] ? row[columnMap.codigo_tienda].toString().trim() : '',
           password: row[columnMap.password] ? row[columnMap.password].toString().trim() : ''
         };
+
+        console.log(`📝 Datos extraídos fila ${rowNumber}:`, officialData);
 
         // Validar datos
         const validation = validateOfficialData(officialData);
@@ -126,8 +139,14 @@ export const processExcelFile = async (file) => {
       }
     }
 
+    const totalDataRows = jsonData.length - 1; // Total de filas sin contar encabezados
+    const processedRows = officials.length + errors.length; // Filas que realmente se procesaron
+    const emptyRows = totalDataRows - processedRows; // Filas vacías que se saltaron
+
     console.log('✅ Archivo Excel procesado:', {
-      totalRows: jsonData.length - 1,
+      totalRows: totalDataRows,
+      processedRows: processedRows,
+      emptyRows: emptyRows,
       validOfficials: officials.length,
       errors: errors.length
     });
@@ -137,7 +156,9 @@ export const processExcelFile = async (file) => {
       officials,
       errors,
       summary: {
-        totalRows: jsonData.length - 1,
+        totalRows: totalDataRows,
+        processedRows: processedRows,
+        emptyRows: emptyRows,
         validRows: officials.length,
         errorRows: errors.length,
         headers
@@ -186,11 +207,32 @@ export const createOfficialsBulk = async (officials, onProgress = null) => {
 
         console.log(`📝 Creando funcionario ${i + 1}/${officials.length}:`, official.name);
 
-        const result = await createOfficial(official);
+        // Obtener financial_entity_id desde MongoDB usando codigo_tienda
+        console.log(`🔍 Obteniendo financial_entity_id para código tienda: ${official.codigo_tienda}`);
+        const financialEntityId = await getFinancialEntityByInternalCode(official.codigo_tienda);
+        
+        if (!financialEntityId) {
+          throw new Error(`No se encontró entidad financiera para código tienda: ${official.codigo_tienda}`);
+        }
+
+        // Agregar financial_entity_id a los datos del funcionario
+        const officialWithFinancialEntity = {
+          ...official,
+          financial_entity_id: financialEntityId,
+          branch_office: official.codigo_tienda // Mapear codigo_tienda a branch_office para compatibilidad
+        };
+
+        console.log(`✅ Financial entity ID obtenido: ${financialEntityId}`);
+
+        const result = await createOfficial(officialWithFinancialEntity);
         
         results.successful.push({
           ...official,
-          result
+          result,
+          // Guardar información para descarga
+          cedula: official.cedula,
+          password: official.password,
+          email: official.email
         });
 
         results.summary.successful++;
@@ -309,8 +351,7 @@ export const downloadExcelTemplate = () => {
         'Nombre': 'Juan Pérez García',
         'Cédula': '1234567890',
         'Teléfono': '3001234567',
-        'Empresa': 'STOP',
-        'Código Tienda': '001',
+        'Código Tienda': '867',
         'Contraseña': 'password123',
         'Email Generado': '1234567890@stopyoyo.com.co'
       },
@@ -318,8 +359,7 @@ export const downloadExcelTemplate = () => {
         'Nombre': 'María López Rodríguez',
         'Cédula': '0987654321',
         'Teléfono': '3109876543',
-        'Empresa': 'YOYO',
-        'Código Tienda': '002',
+        'Código Tienda': '123',
         'Contraseña': 'password456',
         'Email Generado': '0987654321@stopyoyo.com.co'
       }
@@ -334,7 +374,6 @@ export const downloadExcelTemplate = () => {
       { wch: 25 }, // Nombre
       { wch: 15 }, // Cédula
       { wch: 15 }, // Teléfono
-      { wch: 10 }, // Empresa
       { wch: 15 }, // Código Tienda
       { wch: 20 }, // Contraseña
       { wch: 30 }  // Email Generado
@@ -410,6 +449,68 @@ export const exportOfficialsToExcel = (officials, filename = 'funcionarios_expor
   } catch (error) {
     console.error('❌ Error exportando a Excel:', error);
     throw new Error(`Error exportando a Excel: ${error.message}`);
+  }
+};
+
+/**
+ * Genera y descarga un archivo Excel con las credenciales de los funcionarios creados
+ * @param {Array} successfulOfficials - Array de funcionarios creados exitosamente
+ * @param {string} operationType - Tipo de operación ('create' o 'delete')
+ */
+export const downloadCredentialsFile = (successfulOfficials, operationType = 'create') => {
+  try {
+    if (!successfulOfficials || successfulOfficials.length === 0) {
+      throw new Error('No hay funcionarios para exportar');
+    }
+
+    // Preparar datos para exportación
+    const exportData = successfulOfficials.map((official, index) => ({
+      'Número': index + 1,
+      'Nombre': official.name,
+      'Cédula': official.cedula,
+      'Email': official.email,
+      'Contraseña': official.password,
+      'Empresa': official.company,
+      'Código Tienda': official.branchOffice,
+      'Teléfono': official.phone,
+      'Fecha Creación': new Date().toLocaleString('es-CO')
+    }));
+
+    // Crear workbook
+    const workbook = XLSX.utils.book_new();
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+
+    // Establecer ancho de columnas
+    const columnWidths = [
+      { wch: 8 },  // Número
+      { wch: 25 }, // Nombre
+      { wch: 15 }, // Cédula
+      { wch: 30 }, // Email
+      { wch: 20 }, // Contraseña
+      { wch: 10 }, // Empresa
+      { wch: 15 }, // Código Tienda
+      { wch: 15 }, // Teléfono
+      { wch: 20 }  // Fecha Creación
+    ];
+    worksheet['!cols'] = columnWidths;
+
+    // Agregar hoja al workbook
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Credenciales Funcionarios');
+
+    // Generar archivo
+    const fileName = `credenciales_funcionarios_${operationType}_${new Date().toISOString().split('T')[0]}.xlsx`;
+    XLSX.writeFile(workbook, fileName);
+
+    console.log(`✅ Archivo de credenciales generado: ${fileName}`);
+    return {
+      success: true,
+      fileName,
+      count: successfulOfficials.length
+    };
+
+  } catch (error) {
+    console.error('❌ Error generando archivo de credenciales:', error);
+    throw new Error(`Error generando archivo de credenciales: ${error.message}`);
   }
 };
 

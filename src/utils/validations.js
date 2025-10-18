@@ -66,10 +66,10 @@ export const validatePhone = (phone) => {
   // Remover espacios, guiones y paréntesis
   const cleanPhone = phone.replace(/[\s\-\(\)]/g, '');
   
-  // Si ya tiene +57, validar el resto
+  // Si ya tiene +57, mantenerlo tal como está
   if (cleanPhone.startsWith('+57')) {
     const numberPart = cleanPhone.substring(3);
-    if (numberPart.length === 10 && /^\d{10}$/.test(numberPart)) {
+    if (numberPart.length > 0 && /^\d+$/.test(numberPart)) {
       return { 
         isValid: true, 
         message: '', 
@@ -78,8 +78,8 @@ export const validatePhone = (phone) => {
     }
   }
   
-  // Si no tiene prefijo, asumir que es número colombiano
-  if (/^\d{10}$/.test(cleanPhone)) {
+  // Si no tiene prefijo, asumir que es número colombiano y agregar +57
+  if (/^\d+$/.test(cleanPhone) && cleanPhone.length > 0) {
     return { 
       isValid: true, 
       message: '', 
@@ -89,7 +89,7 @@ export const validatePhone = (phone) => {
   
   return { 
     isValid: false, 
-    message: 'El teléfono debe tener 10 dígitos (formato: +57XXXXXXXXXX)' 
+    message: 'El teléfono debe contener solo números' 
   };
 };
 
@@ -150,13 +150,14 @@ export const validatePassword = (password) => {
 };
 
 /**
- * Valida que la empresa sea válida
+ * Valida que la empresa sea válida (ahora opcional)
  * @param {string} company - Empresa a validar
  * @returns {Object} - { isValid: boolean, message: string }
  */
 export const validateCompany = (company) => {
+  // Empresa ahora es opcional, se obtiene automáticamente desde MongoDB
   if (!company || !company.trim()) {
-    return { isValid: false, message: 'La empresa es requerida' };
+    return { isValid: true, message: '', cleanValue: '' };
   }
   
   const validCompanies = ['STOP', 'YOYO'];
@@ -167,6 +168,25 @@ export const validateCompany = (company) => {
   }
   
   return { isValid: true, message: '', cleanValue: upperCompany };
+};
+
+/**
+ * Valida que el código de tienda sea válido (ahora obligatorio)
+ * @param {string|number} codigoTienda - Código de tienda a validar
+ * @returns {Object} - { isValid: boolean, message: string }
+ */
+export const validateCodigoTienda = (codigoTienda) => {
+  if (!codigoTienda) {
+    return { isValid: false, message: 'El código de tienda es requerido' };
+  }
+  
+  const cleanCode = codigoTienda.toString().trim();
+  
+  if (cleanCode.length === 0) {
+    return { isValid: false, message: 'El código de tienda no puede estar vacío' };
+  }
+  
+  return { isValid: true, message: '', cleanValue: cleanCode };
 };
 
 /**
@@ -206,13 +226,15 @@ export const validateOfficialData = (officialData) => {
     cleanData.phone = phoneValidation.formattedValue;
   }
   
-  // Validar código de tienda
-  const branchOfficeValidation = validateBranchOffice(officialData.branchOffice);
-  if (!branchOfficeValidation.isValid) {
-    errors.branchOffice = branchOfficeValidation.message;
+  // Validar código de tienda (obligatorio)
+  const codigoTiendaValidation = validateCodigoTienda(officialData.codigo_tienda);
+  if (!codigoTiendaValidation.isValid) {
+    errors.codigo_tienda = codigoTiendaValidation.message;
     isValid = false;
   } else {
-    cleanData.branchOffice = branchOfficeValidation.cleanValue;
+    cleanData.codigo_tienda = codigoTiendaValidation.cleanValue;
+    // Mapear codigo_tienda a branchOffice para compatibilidad con el API
+    cleanData.branchOffice = codigoTiendaValidation.cleanValue;
   }
   
   // Validar contraseña
@@ -224,7 +246,7 @@ export const validateOfficialData = (officialData) => {
     cleanData.password = officialData.password;
   }
   
-  // Validar empresa
+  // Validar empresa (ahora opcional)
   const companyValidation = validateCompany(officialData.company);
   if (!companyValidation.isValid) {
     errors.company = companyValidation.message;

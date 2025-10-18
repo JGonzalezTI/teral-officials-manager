@@ -42,6 +42,7 @@ import {
   deleteOfficialsBulk,
   downloadExcelTemplate,
   exportOfficialsToExcel,
+  downloadCredentialsFile,
   EXCEL_CONFIG
 } from '../services/bulkOperationsService';
 import { COMPANIES } from '../utils/config';
@@ -63,6 +64,7 @@ export default function BulkOperations({ onComplete }) {
   const [results, setResults] = useState(null);
   const [showResults, setShowResults] = useState(false);
   const [error, setError] = useState(null);
+  const [successfulOfficials, setSuccessfulOfficials] = useState([]);
   
   const fileInputRef = useRef(null);
 
@@ -119,6 +121,11 @@ export default function BulkOperations({ onComplete }) {
       setResults(result);
       setShowResults(true);
       
+      // Guardar funcionarios creados exitosamente para descarga
+      if (operation === 'create' && result.data && result.data.successful) {
+        setSuccessfulOfficials(result.data.successful);
+      }
+      
       if (onComplete) {
         onComplete(result);
       }
@@ -144,6 +151,7 @@ export default function BulkOperations({ onComplete }) {
     setProgress({ current: 0, total: 0, percentage: 0, currentOfficial: '' });
     setShowResults(false);
     setError(null);
+    setSuccessfulOfficials([]);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -153,6 +161,21 @@ export default function BulkOperations({ onComplete }) {
   const handleCloseResults = () => {
     setShowResults(false);
     handleReset();
+  };
+
+  // Descargar credenciales de funcionarios creados
+  const handleDownloadCredentials = () => {
+    try {
+      if (successfulOfficials.length === 0) {
+        setError('No hay funcionarios creados para descargar');
+        return;
+      }
+
+      downloadCredentialsFile(successfulOfficials, operation);
+    } catch (error) {
+      console.error('Error descargando credenciales:', error);
+      setError(`Error descargando credenciales: ${error.message}`);
+    }
   };
 
   return (
@@ -255,7 +278,9 @@ export default function BulkOperations({ onComplete }) {
                   >
                     <Typography variant="body2">
                       <strong>Resumen del archivo:</strong><br/>
-                      • Total de filas: {processedData.summary.totalRows}<br/>
+                      • Total de filas en archivo: {processedData.summary.totalRows}<br/>
+                      • Filas procesadas: {processedData.summary.processedRows}<br/>
+                      • Filas vacías (saltadas): {processedData.summary.emptyRows || 0}<br/>
                       • Filas válidas: {processedData.summary.validRows}<br/>
                       • Filas con errores: {processedData.summary.errorRows}
                     </Typography>
@@ -297,9 +322,8 @@ export default function BulkOperations({ onComplete }) {
                             <TableRow>
                               <TableCell>Nombre</TableCell>
                               <TableCell>Cédula</TableCell>
-                              <TableCell>Empresa</TableCell>
                               <TableCell>Teléfono</TableCell>
-                              <TableCell>Tienda</TableCell>
+                              <TableCell>Código Tienda</TableCell>
                               <TableCell>Email</TableCell>
                             </TableRow>
                           </TableHead>
@@ -308,19 +332,8 @@ export default function BulkOperations({ onComplete }) {
                               <TableRow key={index}>
                                 <TableCell>{official.name}</TableCell>
                                 <TableCell>{official.cedula}</TableCell>
-                                <TableCell>
-                                  <Chip 
-                                    label={official.company} 
-                                    size="small"
-                                    sx={{
-                                      backgroundColor: COMPANIES[official.company]?.color || '#666',
-                                      color: 'white',
-                                      fontWeight: 'bold'
-                                    }}
-                                  />
-                                </TableCell>
                                 <TableCell>{official.phone}</TableCell>
-                                <TableCell>{official.branchOffice}</TableCell>
+                                <TableCell>{official.codigo_tienda}</TableCell>
                                 <TableCell>{official.email}</TableCell>
                               </TableRow>
                             ))}
@@ -521,6 +534,17 @@ export default function BulkOperations({ onComplete }) {
           )}
         </DialogContent>
         <DialogActions>
+          {operation === 'create' && successfulOfficials.length > 0 && (
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<FileDownloadIcon />}
+              onClick={handleDownloadCredentials}
+              sx={{ mr: 1 }}
+            >
+              Descargar Credenciales ({successfulOfficials.length})
+            </Button>
+          )}
           <Button onClick={handleCloseResults}>
             Cerrar
           </Button>

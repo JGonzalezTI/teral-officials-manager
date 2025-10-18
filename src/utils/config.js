@@ -22,18 +22,18 @@ export const API_CONFIG = {
 
 // Configuración de autenticación OAuth2
 export const AUTH_CONFIG = {
-  // URL base del servidor de autenticación
-  baseURL: process.env.NEXT_PUBLIC_AUTH_URL || 'https://auth.leancore.co',
+  // URL base del servidor de autenticación (SOLO variables privadas del servidor)
+  baseURL: process.env.AUTH_URL || 'https://auth.leancore.co',
   
   // Endpoints de autenticación
   endpoints: {
     token: '/oauth2/token'
   },
   
-  // Credenciales OAuth2 (deben configurarse en variables de entorno)
+  // Credenciales OAuth2 (SOLO variables privadas del servidor - NUNCA NEXT_PUBLIC)
   credentials: {
-    clientId: process.env.NEXT_PUBLIC_USER_SUP_ADMIN || 'your_client_id',
-    clientSecret: process.env.NEXT_PUBLIC_KEY_SUP_ADMIN || 'your_client_secret'
+    clientId: process.env.USER_SUP_ADMIN || 'your_client_id',
+    clientSecret: process.env.KEY_SUP_ADMIN || 'your_client_secret'
   },
   
   // Timeout para peticiones de autenticación
@@ -42,8 +42,8 @@ export const AUTH_CONFIG = {
 
 // IDs de las entidades financieras
 export const FINANCIAL_ENTITIES = {
-  STOP: '713bf1d6-9e5d-4b48-b211-7bc5ec736130',
-  YOYO: 'f0f6b280-b6f8-4b2c-ba3c-0ead0c15590e'
+  STOP: 'f0f6b280-b6f8-4b2c-ba3c-0ead0c15590e',
+  YOYO: '713bf1d6-9e5d-4b48-b211-7bc5ec736130'
 };
 
 // Configuración de la aplicación

@@ -4,18 +4,21 @@ import axios from 'axios';
  * Servicio de autenticación OAuth2 para obtener tokens de acceso
  */
 
-// Configuración de autenticación
+// Configuración de autenticación (usando API route interna)
 const AUTH_CONFIG = {
-  baseURL: process.env.NEXT_PUBLIC_AUTH_URL || 'https://auth.leancore.co',
+  baseURL: '/api/auth', // API route interna
   endpoints: {
-    token: '/oauth2/token'
-  },
-  credentials: {
-    clientId: process.env.NEXT_PUBLIC_USER_SUP_ADMIN || 'your_client_id',
-    clientSecret: process.env.NEXT_PUBLIC_KEY_SUP_ADMIN || 'your_client_secret'
+    token: '/token'
   },
   timeout: 10000
 };
+
+// Debug: Log de configuración
+console.log('🔧 AUTH_CONFIG:', {
+  baseURL: AUTH_CONFIG.baseURL,
+  endpoint: AUTH_CONFIG.endpoints.token,
+  timeout: AUTH_CONFIG.timeout
+});
 
 // Cache de tokens para evitar llamadas innecesarias
 let tokenCache = {
@@ -46,20 +49,25 @@ export const getValidToken = async () => {
     tokenCache.isRefreshing = true;
 
     console.log('🔑 Obteniendo nuevo token OAuth2...');
-
-    const response = await axios.post(
-      `${AUTH_CONFIG.baseURL}${AUTH_CONFIG.endpoints.token}`,
-      {
-        client_id: AUTH_CONFIG.credentials.clientId,
-        client_secret: AUTH_CONFIG.credentials.clientSecret
+    
+    const url = `${AUTH_CONFIG.baseURL}${AUTH_CONFIG.endpoints.token}`;
+    
+    console.log('🌐 URL de petición:', url);
+    console.log('📝 Usando API route interna (credenciales seguras en el servidor)');
+    
+    // Usar API route interna que maneja las credenciales en el servidor
+    const response = await axios.post(url, {}, {
+      headers: {
+        'Content-Type': 'application/json'
       },
-      {
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        timeout: AUTH_CONFIG.timeout
-      }
-    );
+      timeout: AUTH_CONFIG.timeout
+    });
+    
+    console.log('📥 Respuesta del servidor:', {
+      status: response.status,
+      statusText: response.statusText,
+      data: response.data
+    });
 
     if (!response.data || !response.data.access_token) {
       throw new Error('Respuesta de token inválida: no se recibió access_token');
@@ -79,7 +87,7 @@ export const getValidToken = async () => {
     };
 
     console.log('✅ Token OAuth2 obtenido exitosamente:', {
-      tokenType,
+      tokenType: token_type,
       expiresIn: expires_in,
       expiresAt: new Date(expiresAt).toISOString()
     });
@@ -91,6 +99,20 @@ export const getValidToken = async () => {
     tokenCache.isRefreshing = false;
     
     console.error('❌ Error obteniendo token OAuth2:', error);
+    console.error('🔍 Detalles del error:', {
+      message: error.message,
+      code: error.code,
+      response: error.response ? {
+        status: error.response.status,
+        statusText: error.response.statusText,
+        data: error.response.data
+      } : 'No response',
+      request: error.request ? {
+        url: error.config?.url,
+        method: error.config?.method,
+        data: error.config?.data
+      } : 'No request'
+    });
     
     let errorMessage = 'Error desconocido al obtener token';
     

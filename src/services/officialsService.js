@@ -17,8 +17,8 @@ const API_CONFIG = {
 
 // IDs de las entidades financieras
 const FINANCIAL_ENTITIES = {
-  STOP: '713bf1d6-9e5d-4b48-b211-7bc5ec736130',
-  YOYO: 'f0f6b280-b6f8-4b2c-ba3c-0ead0c15590e'
+  STOP: 'f0f6b280-b6f8-4b2c-ba3c-0ead0c15590e',
+  YOYO: '713bf1d6-9e5d-4b48-b211-7bc5ec736130'
 };
 
 /**
@@ -72,7 +72,7 @@ const formatPhone = (phone) => {
  * @param {string} officialData.cedula - Cédula
  * @param {string} officialData.branchOffice - Código de tienda (3 dígitos)
  * @param {string} officialData.password - Contraseña
- * @param {string} officialData.company - Empresa ('STOP' o 'YOYO')
+ * @param {string} officialData.financial_entity_id - ID de entidad financiera (obtenido desde MongoDB)
  * @returns {Promise<Object>} - Respuesta de la API
  */
 export const createOfficial = async (officialData) => {
@@ -80,26 +80,24 @@ export const createOfficial = async (officialData) => {
     console.log('🔍 Iniciando creación de funcionario:', officialData);
 
     // Validaciones
-    const requiredFields = ['name', 'phone', 'cedula', 'branchOffice', 'password', 'company'];
+    const requiredFields = ['name', 'phone', 'cedula', 'branchOffice', 'password', 'financial_entity_id'];
     const missingFields = requiredFields.filter(field => !officialData[field]);
+    
+    console.log('📋 Campos requeridos:', requiredFields);
+    console.log('❌ Campos faltantes:', missingFields);
     
     if (missingFields.length > 0) {
       throw new Error(`Campos requeridos faltantes: ${missingFields.join(', ')}`);
     }
 
-    if (!validateBranchOffice(officialData.branchOffice)) {
-      throw new Error('El código de tienda debe tener exactamente 3 dígitos');
-    }
-
-    if (!['STOP', 'YOYO'].includes(officialData.company.toUpperCase())) {
-      throw new Error('La empresa debe ser STOP o YOYO');
+    // Validar que financial_entity_id esté presente (obtenido desde MongoDB)
+    if (!officialData.financial_entity_id) {
+      throw new Error('financial_entity_id es requerido (obtenido desde MongoDB)');
     }
 
     // Preparar datos para la API
     const payload = {
-      financial_entity_id: officialData.company.toUpperCase() === 'STOP' 
-        ? FINANCIAL_ENTITIES.STOP 
-        : FINANCIAL_ENTITIES.YOYO,
+      financial_entity_id: officialData.financial_entity_id, // Obtenido desde MongoDB
       name: officialData.name.trim(),
       phone: formatPhone(officialData.phone),
       cedula: officialData.cedula.trim(),

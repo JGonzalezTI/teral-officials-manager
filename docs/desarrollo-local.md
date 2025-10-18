@@ -20,8 +20,9 @@ NEXT_PUBLIC_STOP_CLIENT_ID=tu_client_id_stop
 NEXT_PUBLIC_STOP_FINANCIAL_ENTITY_ID=tu_entity_id_stop
 
 # Endpoints API
-NEXT_PUBLIC_AUTH_BASE_URL=https://auth.leancore.co
-NEXT_PUBLIC_AUTH_TOKEN_PATH=/oauth2/token
+# ⚠️ VARIABLES PRIVADAS DEL SERVIDOR (NO usar NEXT_PUBLIC_)
+AUTH_BASE_URL=https://auth.leancore.co
+AUTH_TOKEN_PATH=/oauth2/token
 NEXT_PUBLIC_API_BASE_URL=https://api.leancore.co
 NEXT_PUBLIC_FIND_USER_ENDPOINT=/find-app-account
 NEXT_PUBLIC_UPDATE_BRANCH_ENDPOINT=/update-branch-for-app-account
@@ -61,4 +62,4 @@ npm run dev
    AWS_REGION=us-east-1
    ```
 
-5. La aplicación local utilizará el endpoint `/api/auth/token` para obtener tokens de autenticación, que está configurado para usar los secretos de cliente del entorno del servidor. 
+5. La aplicación local utilizará el endpoint `/api/auth/token` para obtener tokens de autenticación, que está configurado para usar los secretos de cliente del entorno del servidor.

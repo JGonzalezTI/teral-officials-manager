@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { API_ENDPOINTS, YOYO_CONFIG, STOP_CONFIG } from '../utils/config';
+import { API_CONFIG, FINANCIAL_ENTITIES, COMPANIES } from '../utils/config';
 import { getValidYoyoToken, getValidStopToken } from './authService';
 
 /**
@@ -23,9 +23,9 @@ export const findYoyoUser = async (idNumber) => {
       throw new Error('Fallo de autenticación: No se pudo obtener token YOYO');
     }
     
-    const url = `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.FIND_USER}`;
+    const url = `${API_CONFIG.baseURL}/find-user`;
     const data = {
-      financial_entity_id: YOYO_CONFIG.FINANCIAL_ENTITY_ID,
+      financial_entity_id: FINANCIAL_ENTITIES.YOYO,
       cedula: idNumber
     };
     
@@ -117,9 +117,9 @@ export const findStopUser = async (idNumber) => {
       throw new Error('Fallo de autenticación: No se pudo obtener token STOP');
     }
     
-    const url = `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.FIND_USER}`;
+    const url = `${API_CONFIG.baseURL}/find-user`;
     const data = {
-      financial_entity_id: STOP_CONFIG.FINANCIAL_ENTITY_ID,
+      financial_entity_id: FINANCIAL_ENTITIES.STOP,
       cedula: idNumber
     };
     
@@ -207,12 +207,12 @@ export const updateUserBranch = async (idNumber, branchOffice, company) => {
     if (company === 'YOYO' || company === 'Yoyo') {
       console.log('📡 Obteniendo token para YOYO...');
       token = await getValidYoyoToken();
-      financialEntityId = YOYO_CONFIG.FINANCIAL_ENTITY_ID;
+      financialEntityId = FINANCIAL_ENTITIES.YOYO;
       console.log('🔑 Token YOYO obtenido, longitud:', token?.length || 0);
     } else {
       console.log('📡 Obteniendo token para STOP...');
       token = await getValidStopToken();
-      financialEntityId = STOP_CONFIG.FINANCIAL_ENTITY_ID;
+      financialEntityId = FINANCIAL_ENTITIES.STOP;
       console.log('🔑 Token STOP obtenido, longitud:', token?.length || 0);
     }
 
@@ -223,7 +223,7 @@ export const updateUserBranch = async (idNumber, branchOffice, company) => {
       cc: branchOffice // Enviar tal cual, sin formatear
     };
     
-    const apiUrl = `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.UPDATE_BRANCH}`;
+    const apiUrl = `${API_CONFIG.baseURL}/update-branch`;
     console.log('📤 Enviando solicitud de actualización de sucursal:', {
       url: apiUrl,
       method: 'POST',
@@ -303,13 +303,13 @@ export const createUser = async (userData, company) => {
     if (company === 'Yoyo') {
       console.log('📡 Obteniendo token para YOYO...');
       token = await getValidYoyoToken();
-      financialEntityId = YOYO_CONFIG.FINANCIAL_ENTITY_ID;
+      financialEntityId = FINANCIAL_ENTITIES.YOYO;
       console.log('🔑 Token YOYO obtenido, longitud:', token?.length || 0);
       console.log('🏢 YOYO Financial Entity ID:', financialEntityId);
     } else {
       console.log('📡 Obteniendo token para STOP...');
       token = await getValidStopToken();
-      financialEntityId = STOP_CONFIG.FINANCIAL_ENTITY_ID;
+      financialEntityId = FINANCIAL_ENTITIES.STOP;
       console.log('🔑 Token STOP obtenido, longitud:', token?.length || 0);
       console.log('🏢 STOP Financial Entity ID:', financialEntityId);
     }
@@ -348,7 +348,7 @@ export const createUser = async (userData, company) => {
     };
 
     // Mostrar exactamente lo que estamos enviando
-    const apiUrl = `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.CREATE_USER}`;
+    const apiUrl = `${API_CONFIG.baseURL}/add-app-official-account`;
     console.log('📤 Enviando solicitud de creación:', {
       url: apiUrl,
       method: 'POST',
@@ -454,13 +454,13 @@ export const updateUser = async (userData, company) => {
     if (company === 'Yoyo') {
       console.log('📡 Obteniendo token para YOYO...');
       token = await getValidYoyoToken();
-      financialEntityId = YOYO_CONFIG.FINANCIAL_ENTITY_ID;
+      financialEntityId = FINANCIAL_ENTITIES.YOYO;
       console.log('🔑 Token YOYO obtenido, longitud:', token?.length || 0);
       console.log('🏢 YOYO Financial Entity ID:', financialEntityId);
     } else {
       console.log('📡 Obteniendo token para STOP...');
       token = await getValidStopToken();
-      financialEntityId = STOP_CONFIG.FINANCIAL_ENTITY_ID;
+      financialEntityId = FINANCIAL_ENTITIES.STOP;
       console.log('🔑 Token STOP obtenido, longitud:', token?.length || 0);
       console.log('🏢 STOP Financial Entity ID:', financialEntityId);
     }
@@ -567,7 +567,7 @@ const updateUserData = async (userData, token, financialEntityId, formattedPhone
     branch_office: userData.cc // Enviar tal cual, sin padStart
   };
 
-  const apiUrl = `${API_ENDPOINTS.API_BASE_URL}${API_ENDPOINTS.UPDATE_USER}`;
+  const apiUrl = `${API_CONFIG.baseURL}/update-app-official-account`;
   console.log('📤 Enviando solicitud de actualización de datos:', {
     url: apiUrl,
     method: 'POST',
