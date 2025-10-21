@@ -37,10 +37,13 @@ import {
   Lock as LockIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
-  CloudUpload as UploadIcon
+  CloudUpload as UploadIcon,
+  Visibility as VisibilityIcon,
+  VisibilityOff as VisibilityOffIcon
 } from '@mui/icons-material';
 import { createOfficial, updateOfficialPassword, deleteOfficial, generateEmail } from '../../services/officialsService';
 import { getTokenInfo, clearTokenCache } from '../../services/authService';
+import { getFinancialEntityByInternalCode } from '../../services/mongoService';
 import { COMPANIES } from '../../utils/config';
 
 // Tema personalizado
@@ -79,10 +82,12 @@ export default function Dashboard() {
     name: '',
     phone: '',
     cedula: '',
-    branchOffice: '',
-    password: '',
-    company: 'STOP'
+    codigo_tienda: '',
+    password: ''
   });
+  
+  // Estado para mostrar/ocultar contraseña
+  const [showPassword, setShowPassword] = useState(false);
   
   // Estados para alertas
   const [snackbar, setSnackbar] = useState({
@@ -153,10 +158,10 @@ export default function Dashboard() {
       name: '',
       phone: '',
       cedula: '',
-      branchOffice: '',
-      password: '',
-      company: 'STOP'
+      codigo_tienda: '',
+      password: ''
     });
+    setShowPassword(false);
   };
 
   // Manejar cambios en el formulario
@@ -169,7 +174,7 @@ export default function Dashboard() {
 
   // Validar formulario
   const validateForm = () => {
-    const { name, phone, cedula, branchOffice, password, company } = formData;
+    const { name, phone, cedula, codigo_tienda, password } = formData;
     
     if (!name.trim()) {
       showSnackbar('El nombre es requerido', 'error');
@@ -186,7 +191,7 @@ export default function Dashboard() {
       return false;
     }
     
-    if (!branchOffice || branchOffice.length !== 3) {
+    if (!codigo_tienda || codigo_tienda.length !== 3) {
       showSnackbar('El código de tienda debe tener exactamente 3 dígitos', 'error');
       return false;
     }
@@ -206,7 +211,22 @@ export default function Dashboard() {
     setLoading(true);
     
     try {
-      const result = await createOfficial(formData);
+      // Obtener financial_entity_id desde MongoDB usando codigo_tienda
+      console.log(`🔍 Obteniendo financial_entity_id para código tienda: ${formData.codigo_tienda}`);
+      const financialEntityId = await getFinancialEntityByInternalCode(formData.codigo_tienda);
+      
+      if (!financialEntityId) {
+        throw new Error(`No se encontró entidad financiera para código tienda: ${formData.codigo_tienda}`);
+      }
+
+      // Preparar datos con financial_entity_id
+      const officialData = {
+        ...formData,
+        financial_entity_id: financialEntityId,
+        branchOffice: formData.codigo_tienda // Mapear para compatibilidad con API
+      };
+      
+      const result = await createOfficial(officialData);
       
       if (result.success) {
         showSnackbar(`Funcionario ${formData.name} creado exitosamente. Email: ${result.email}`, 'success');
@@ -216,6 +236,7 @@ export default function Dashboard() {
         // loadOfficials();
       }
     } catch (error) {
+      console.error('❌ Error creando funcionario:', error);
       showSnackbar(error.message, 'error');
     } finally {
       setLoading(false);
@@ -516,31 +537,31 @@ export default function Dashboard() {
               />
               <TextField
                 label="Código de Tienda"
-                value={formData.branchOffice}
-                onChange={(e) => handleInputChange('branchOffice', e.target.value.replace(/\D/g, '').slice(0, 3))}
+                value={formData.codigo_tienda}
+                onChange={(e) => handleInputChange('codigo_tienda', e.target.value.replace(/\D/g, '').slice(0, 3))}
                 fullWidth
                 required
                 inputProps={{ inputMode: 'numeric', maxLength: 3 }}
-                helperText="Debe tener exactamente 3 dígitos"
+                helperText="Debe tener exactamente 3 dígitos - La marca se detectará automáticamente"
               />
-              <FormControl fullWidth required>
-                <InputLabel>Empresa</InputLabel>
-                <Select
-                  value={formData.company}
-                  onChange={(e) => handleInputChange('company', e.target.value)}
-                  label="Empresa"
-                >
-                  <MenuItem value="STOP">STOP</MenuItem>
-                  <MenuItem value="YOYO">YOYO</MenuItem>
-                </Select>
-              </FormControl>
               <TextField
                 label="Contraseña"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 value={formData.password}
                 onChange={(e) => handleInputChange('password', e.target.value)}
                 fullWidth
                 required
+                InputProps={{
+                  endAdornment: (
+                    <IconButton
+                      onClick={() => setShowPassword(!showPassword)}
+                      edge="end"
+                      size="small"
+                    >
+                      {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                    </IconButton>
+                  )
+                }}
               />
             </Box>
             <Alert severity="info" sx={{ mt: 2 }}>
@@ -570,11 +591,22 @@ export default function Dashboard() {
             </Typography>
             <TextField
               label="Nueva Contraseña"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               value={formData.password}
               onChange={(e) => handleInputChange('password', e.target.value)}
               fullWidth
               required
+              InputProps={{
+                endAdornment: (
+                  <IconButton
+                    onClick={() => setShowPassword(!showPassword)}
+                    edge="end"
+                    size="small"
+                  >
+                    {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                  </IconButton>
+                )
+              }}
             />
           </DialogContent>
           <DialogActions>
