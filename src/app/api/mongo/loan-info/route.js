@@ -146,9 +146,7 @@ export async function GET(request) {
           principal_amount: loan.principal_amount,
           interest_rate: loan.interest_rate,
           term: loan.term,
-          created_at: loan.created_at,
-          updated_at: loan.updated_at,
-          // Incluir todos los campos del loan para tener información completa
+          created_at: loan.disbursement_date,          // Incluir todos los campos del loan para tener información completa
           ...loan
         },
         branch_office: {

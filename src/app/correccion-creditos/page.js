@@ -177,6 +177,7 @@ export default function CorreccionCreditosPage() {
           branchOffice: loanData.data.loan.branch_office,
           amount: loanData.data.loan.amount,
           financial_entity_id: loanData.data.branch_office?.financial_entity_id || null,
+          disbursement_date: loanData.data.loan.disbursement_date || loanData.data.loan.created_at || null,
           // Agregar otros campos del loan si están disponibles
         });
       }
@@ -648,7 +649,13 @@ export default function CorreccionCreditosPage() {
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
                   <Typography variant="body2" color="text.secondary">Fecha Creación</Typography>
-                  <Typography variant="body1" fontWeight="bold">{creditoInfo.fechaCreacion}</Typography>
+                  <Typography variant="body1" fontWeight="bold">
+                    {creditoInfo.disbursement_date 
+                      ? (typeof creditoInfo.disbursement_date === 'string' 
+                          ? creditoInfo.disbursement_date
+                          : creditoInfo.disbursement_date)
+                      : 'N/A'}
+                  </Typography>
                 </Grid>
               </Grid>
             </Paper>
@@ -773,7 +780,11 @@ export default function CorreccionCreditosPage() {
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" fontWeight="bold">
-                            ${pago.monto?.toLocaleString('es-CO') || 'N/A'}
+                            {pago.monto
+                              ? `$${typeof pago.monto === 'number' 
+                                  ? (pago.monto / 100).toLocaleString('es-CO') 
+                                  : (parseFloat(pago.monto) / 100).toLocaleString('es-CO')}`
+                              : 'N/A'}
                           </Typography>
                         </TableCell>
                         <TableCell>{pago.fecha}</TableCell>
