@@ -242,7 +242,8 @@ export const createOfficialsBulk = async (officials, onProgress = null) => {
         
         results.failed.push({
           ...official,
-          error: error.message
+          error: error.message,
+          rowNumber: official.rowNumber
         });
 
         results.summary.failed++;
@@ -449,6 +450,61 @@ export const exportOfficialsToExcel = (officials, filename = 'funcionarios_expor
   } catch (error) {
     console.error('❌ Error exportando a Excel:', error);
     throw new Error(`Error exportando a Excel: ${error.message}`);
+  }
+};
+
+/**
+ * Genera y descarga un archivo Excel con los funcionarios que fallaron en la operación
+ * @param {Array} failedOfficials - Array de funcionarios que no se pudieron procesar
+ * @param {string} operationType - Tipo de operación ('create' o 'delete')
+ */
+export const downloadFailedOfficialsFile = (failedOfficials, operationType = 'create') => {
+  try {
+    if (!failedOfficials || failedOfficials.length === 0) {
+      throw new Error('No hay funcionarios fallidos para exportar');
+    }
+
+    const exportData = failedOfficials.map((official, index) => ({
+      'Número': index + 1,
+      'Fila Original': official.rowNumber ?? 'N/D',
+      'Nombre': official.name ?? '',
+      'Cédula': official.cedula ?? '',
+      'Teléfono': official.phone ?? '',
+      'Código Tienda': official.codigo_tienda ?? official.branchOffice ?? '',
+      'Email': official.email ?? '',
+      'Error': official.error ?? 'Error desconocido'
+    }));
+
+    const workbook = XLSX.utils.book_new();
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+
+    const columnWidths = [
+      { wch: 8 },  // Número
+      { wch: 12 }, // Fila Original
+      { wch: 25 }, // Nombre
+      { wch: 15 }, // Cédula
+      { wch: 15 }, // Teléfono
+      { wch: 15 }, // Código Tienda
+      { wch: 30 }, // Email
+      { wch: 40 }  // Error
+    ];
+    worksheet['!cols'] = columnWidths;
+
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Funcionarios Fallidos');
+
+    const fileName = `funcionarios_fallidos_${operationType}_${new Date().toISOString().split('T')[0]}.xlsx`;
+    XLSX.writeFile(workbook, fileName);
+
+    console.log(`✅ Archivo de funcionarios fallidos generado: ${fileName}`);
+    return {
+      success: true,
+      fileName,
+      count: failedOfficials.length
+    };
+
+  } catch (error) {
+    console.error('❌ Error generando archivo de funcionarios fallidos:', error);
+    throw new Error(`Error generando archivo de funcionarios fallidos: ${error.message}`);
   }
 };
 

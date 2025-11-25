@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
-import { MongoClient } from 'mongodb';
+import { getCollection, getMongoClient } from '../../../../utils/mongoClient';
 
-const MONGO_URI = process.env.MONGO_URI;
-const DB_NAME = 'middleware';
 const COLLECTION = 'branch_office_resource';
 
 /**
@@ -21,57 +19,37 @@ export async function GET(request) {
       );
     }
 
-    if (!MONGO_URI) {
-      console.error('❌ MONGO_URI no está configurada');
-      return NextResponse.json(
-        { error: 'Configuración de MongoDB no encontrada' },
-        { status: 500 }
-      );
-    }
-
     console.log(`🔍 Buscando branch_office con internal_code: ${internalCode}`);
 
-    const client = new MongoClient(MONGO_URI);
+    const collection = await getCollection(COLLECTION);
     
-    try {
-      await client.connect();
-      console.log('🔗 Conectado a MongoDB');
+    const result = await collection.findOne({ internal_code: internalCode });
+    
+    if (result) {
+      console.log(`✅ Encontrado branch_office:`, {
+        name: result.name,
+        financial_entity_id: result.financial_entity_id,
+        internal_code: result.internal_code
+      });
       
-      const db = client.db(DB_NAME);
-      const collection = db.collection(COLLECTION);
-      
-      const result = await collection.findOne({ internal_code: internalCode });
-      
-      if (result) {
-        console.log(`✅ Encontrado branch_office:`, {
-          name: result.name,
+      return NextResponse.json({
+        success: true,
+        data: {
           financial_entity_id: result.financial_entity_id,
-          internal_code: result.internal_code
-        });
-        
-        return NextResponse.json({
-          success: true,
-          data: {
-            financial_entity_id: result.financial_entity_id,
-            name: result.name,
-            internal_code: result.internal_code,
-            branch_office_id: result.branch_office_id
-          }
-        });
-      } else {
-        console.log(`❌ No se encontró branch_office con internal_code: ${internalCode}`);
-        return NextResponse.json(
-          { 
-            success: false, 
-            error: `No se encontró branch_office con código: ${internalCode}` 
-          },
-          { status: 404 }
-        );
-      }
-      
-    } finally {
-      await client.close();
-      console.log('🔒 Conexión a MongoDB cerrada');
+          name: result.name,
+          internal_code: result.internal_code,
+          branch_office_id: result.branch_office_id
+        }
+      });
+    } else {
+      console.log(`❌ No se encontró branch_office con internal_code: ${internalCode}`);
+      return NextResponse.json(
+        { 
+          success: false, 
+          error: `No se encontró branch_office con código: ${internalCode}` 
+        },
+        { status: 404 }
+      );
     }
 
   } catch (error) {
@@ -92,31 +70,11 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    if (!MONGO_URI) {
-      return NextResponse.json(
-        { success: false, error: 'MONGO_URI no está configurada' },
-        { status: 500 }
-      );
-    }
-
-    const client = new MongoClient(MONGO_URI);
-    
-    try {
-      await client.connect();
-      console.log('✅ Conexión a MongoDB exitosa');
-      return NextResponse.json({ success: true, message: 'Conexión exitosa' });
-    } catch (error) {
-      console.error('❌ Error conectando a MongoDB:', error);
-      return NextResponse.json(
-        { success: false, error: error.message },
-        { status: 500 }
-      );
-    } finally {
-      await client.close();
-    }
-
+    await getMongoClient();
+    console.log('✅ Conexión a MongoDB exitosa');
+    return NextResponse.json({ success: true, message: 'Conexión exitosa' });
   } catch (error) {
-    console.error('❌ Error en test de conexión:', error);
+    console.error('❌ Error conectando a MongoDB:', error);
     return NextResponse.json(
       { success: false, error: error.message },
       { status: 500 }

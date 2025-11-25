@@ -21,7 +21,8 @@ export const validateName = (name) => {
   }
   
   // Validar que solo contenga letras, espacios y algunos caracteres especiales
-  const nameRegex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s\-\.]+$/;
+  // Incluye todas las letras con tildes, diéresis y caracteres especiales del español
+  const nameRegex = /^[a-zA-ZáéíóúÁÉÍÓÚàèìòùÀÈÌÒÙäëïöüÄËÏÖÜâêîôûÂÊÎÔÛñÑçÇ\s\-\.']+$/;
   if (!nameRegex.test(name.trim())) {
     return { isValid: false, message: 'El nombre contiene caracteres inválidos' };
   }
@@ -31,7 +32,7 @@ export const validateName = (name) => {
 
 /**
  * Valida que la cédula sea válida
- * @param {string} cedula - Cédula a validar
+ * @param {string} cedula - Cédula a validar (puede incluir sufijos _0 o _1 para funcionarios con acceso a múltiples marcas)
  * @returns {Object} - { isValid: boolean, message: string }
  */
 export const validateCedula = (cedula) => {
@@ -39,14 +40,22 @@ export const validateCedula = (cedula) => {
     return { isValid: false, message: 'La cédula es requerida' };
   }
   
-  // Remover espacios y caracteres no numéricos
-  const cleanCedula = cedula.replace(/\D/g, '');
+  // Permitir números y guión bajo (para sufijos _0, _1)
+  const cleanCedula = cedula.trim();
   
-  if (cleanCedula.length < 6) {
+  // Validar formato: números con posible sufijo _0 o _1
+  if (!/^\d+(_[0-9])?$/.test(cleanCedula)) {
+    return { isValid: false, message: 'La cédula debe contener solo números (opcionalmente con sufijo _0 o _1)' };
+  }
+  
+  // Extraer la parte numérica (sin el sufijo) para validar longitud
+  const numericPart = cleanCedula.split('_')[0];
+  
+  if (numericPart.length < 6) {
     return { isValid: false, message: 'La cédula debe tener al menos 6 dígitos' };
   }
   
-  if (cleanCedula.length > 12) {
+  if (numericPart.length > 12) {
     return { isValid: false, message: 'La cédula no puede exceder 12 dígitos' };
   }
   
@@ -294,14 +303,19 @@ export const formatPhoneForDisplay = (phone) => {
 
 /**
  * Formatea una cédula para mostrar
- * @param {string} cedula - Cédula a formatear
+ * @param {string} cedula - Cédula a formatear (puede incluir sufijos _0 o _1)
  * @returns {string} - Cédula formateada
  */
 export const formatCedulaForDisplay = (cedula) => {
   if (!cedula) return '';
   
-  const cleanCedula = cedula.replace(/\D/g, '');
+  // Mantener el sufijo si existe (_0 o _1)
+  const parts = cedula.split('_');
+  const numericPart = parts[0].replace(/\D/g, '');
+  const suffix = parts[1] ? `_${parts[1]}` : '';
   
   // Formatear con puntos cada 3 dígitos desde el final
-  return cleanCedula.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const formatted = numericPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  
+  return formatted + suffix;
 };

@@ -39,7 +39,8 @@ import {
   Delete as DeleteIcon,
   CloudUpload as UploadIcon,
   Visibility as VisibilityIcon,
-  VisibilityOff as VisibilityOffIcon
+  VisibilityOff as VisibilityOffIcon,
+  Build as BuildIcon
 } from '@mui/icons-material';
 import { createOfficial, updateOfficialPassword, deleteOfficial, generateEmail } from '../../services/officialsService';
 import { getTokenInfo, clearTokenCache } from '../../services/authService';
@@ -352,7 +353,7 @@ export default function Dashboard() {
                 </Box>
               )}
             </Box>
-            <Box sx={{ display: 'flex', gap: 2 }}>
+            <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
@@ -368,6 +369,15 @@ export default function Dashboard() {
                 size="large"
               >
                 Gestión Masiva
+              </Button>
+              <Button
+                variant="outlined"
+                startIcon={<BuildIcon />}
+                onClick={() => router.push('/correccion-creditos')}
+                size="large"
+                color="secondary"
+              >
+                Corrección Sedes Créditos
               </Button>
             </Box>
           </Box>
@@ -521,10 +531,10 @@ export default function Dashboard() {
               <TextField
                 label="Cédula"
                 value={formData.cedula}
-                onChange={(e) => handleInputChange('cedula', e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => handleInputChange('cedula', e.target.value.replace(/[^0-9_]/g, ''))}
                 fullWidth
                 required
-                inputProps={{ inputMode: 'numeric' }}
+                helperText="Puede incluir sufijos _0 o _1 para funcionarios con acceso a múltiples marcas"
               />
               <TextField
                 label="Teléfono"

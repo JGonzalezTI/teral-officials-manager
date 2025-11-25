@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { getYoyoToken, getStopToken } from '../../services/authService';
 import { findYoyoUser, findStopUser } from '../../services/userService';
+import axios from 'axios';
 
 export default function ApiTest() {
   const [loading, setLoading] = useState(false);
@@ -103,6 +104,54 @@ export default function ApiTest() {
     }
   };
 
+  const testPostgresConnection = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await axios.post('/api/postgres/test');
+      setResult({ 
+        type: 'PostgreSQL Connection Test', 
+        data: response.data 
+      });
+    } catch (err) {
+      console.error('Error probando conexión PostgreSQL:', err);
+      let errorMessage = `Error: ${err.message || JSON.stringify(err)}`;
+      
+      if (err.response) {
+        errorMessage += `\nStatus: ${err.response.status}`;
+        errorMessage += `\nData: ${JSON.stringify(err.response.data, null, 2)}`;
+      }
+      
+      setError(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getPostgresInfo = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await axios.get('/api/postgres/test');
+      setResult({ 
+        type: 'PostgreSQL Database Info', 
+        data: response.data 
+      });
+    } catch (err) {
+      console.error('Error obteniendo información PostgreSQL:', err);
+      let errorMessage = `Error: ${err.message || JSON.stringify(err)}`;
+      
+      if (err.response) {
+        errorMessage += `\nStatus: ${err.response.status}`;
+        errorMessage += `\nData: ${JSON.stringify(err.response.data, null, 2)}`;
+      }
+      
+      setError(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div style={{ padding: '20px', maxWidth: '800px', margin: '0 auto' }}>
       <h1>Prueba de conexión API</h1>
@@ -128,7 +177,27 @@ export default function ApiTest() {
       </div>
       
       <div style={{ marginBottom: '20px' }}>
-        <h2>2. Búsqueda de usuario</h2>
+        <h2>2. Prueba de PostgreSQL</h2>
+        <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+          <button 
+            onClick={testPostgresConnection} 
+            disabled={loading}
+            style={{ padding: '8px 16px', cursor: loading ? 'not-allowed' : 'pointer' }}
+          >
+            Probar Conexión PostgreSQL
+          </button>
+          <button 
+            onClick={getPostgresInfo} 
+            disabled={loading}
+            style={{ padding: '8px 16px', cursor: loading ? 'not-allowed' : 'pointer' }}
+          >
+            Información de PostgreSQL
+          </button>
+        </div>
+      </div>
+
+      <div style={{ marginBottom: '20px' }}>
+        <h2>3. Búsqueda de usuario</h2>
         <div style={{ marginTop: '10px' }}>
           <input
             type="text"

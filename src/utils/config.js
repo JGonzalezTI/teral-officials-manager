@@ -99,12 +99,13 @@ export const EMAIL_CONFIG = {
   
   /**
    * Genera un email basado en la cédula
-   * @param {string} cedula - Número de cédula
+   * @param {string} cedula - Número de cédula (puede incluir sufijos _0 o _1)
    * @returns {string} - Email generado
    */
   generateEmail: (cedula) => {
     if (!cedula) return '';
-    const cleanCedula = cedula.replace(/\D/g, '');
+    // Mantener el sufijo si existe (_0 o _1) ya que es parte de la identidad del funcionario
+    const cleanCedula = cedula.replace(/[^0-9_]/g, '');
     return `${cleanCedula}@stopyoyo.com.co`;
   }
 };
