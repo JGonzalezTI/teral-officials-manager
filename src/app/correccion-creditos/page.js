@@ -39,7 +39,8 @@ import {
   Dns as DatabaseIcon,
   Edit as EditIcon,
   Payment as PaymentIcon,
-  ExpandMore as ExpandMoreIcon
+  ExpandMore as ExpandMoreIcon,
+  Warning as WarningIcon
 } from '@mui/icons-material';
 
 // Tema personalizado
@@ -905,9 +906,19 @@ export default function CorreccionCreditosPage() {
                         value={mongoSedeId}
                         onChange={(e) => setMongoSedeId(e.target.value)}
                         placeholder="Ej: 867"
-                        helperText="Deje en blanco si no desea modificar MongoDB"
                         disabled={loading}
                       />
+                      <Box sx={{ 
+                        mt: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1
+                      }}>
+                        <WarningIcon sx={{ color: 'warning.main', fontSize: '1.2rem' }} />
+                        <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+                          Deje en blanco si no desea modificar MongoDB
+                        </Typography>
+                      </Box>
                     </Grid>
                     <Grid item xs={12} md={6}>
                       <TextField
@@ -917,9 +928,19 @@ export default function CorreccionCreditosPage() {
                         value={sqlSedeId}
                         onChange={(e) => setSqlSedeId(e.target.value)}
                         placeholder="Ej: 867"
-                        helperText="Deje en blanco si no desea modificar SQL"
                         disabled={loading}
                       />
+                      <Box sx={{ 
+                        mt: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1
+                      }}>
+                        <WarningIcon sx={{ color: 'warning.main', fontSize: '1.2rem' }} />
+                        <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+                          Deje en blanco si no desea modificar SQL
+                        </Typography>
+                      </Box>
                     </Grid>
                   </Grid>
                 </AccordionDetails>
